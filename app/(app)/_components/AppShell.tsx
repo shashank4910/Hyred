@@ -2,19 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard,
-  BarChart3,
+  Mail,
   LogOut,
   Zap,
-  Link2,
   Shield,
   FileText,
   Settings,
-  Building2,
   Search,
-  BellRing,
   UserRound,
   Maximize2,
   Minimize2,
@@ -22,9 +18,6 @@ import {
 import { dismissAllAppToasts } from '@/lib/toast-app';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { FloatingPillNav } from './FloatingPillNav';
-import { HeaderSearch } from './HeaderSearch';
-import { RunIngestButton } from './RunIngestButton';
-import { ScanLiveHud } from './ScanLiveHud';
 import {
   usePreviewFocusMode,
   togglePreviewFocusMode,
@@ -34,18 +27,14 @@ const NAV: {
   href: string;
   label: string;
   short: string;
-  icon: typeof LayoutDashboard;
+  icon: typeof Mail;
   premium?: boolean;
   admin?: boolean;
 }[] = [
-  { href: '/', label: 'Dashboard', short: 'Jobs', icon: LayoutDashboard },
+  { href: '/cover-letter', label: 'Cover letter', short: 'Letter', icon: Mail },
   { href: '/onboarding', label: 'My Resume', short: 'Resume', icon: FileText },
   { href: '/apply-profile', label: 'Apply profile', short: 'Apply', icon: UserRound },
-  { href: '/stats', label: 'Stats', short: 'Stats', icon: BarChart3 },
-  { href: '/dream-alerts', label: 'Dream Alerts', short: 'Alerts', icon: BellRing },
   { href: '/ats-checker', label: 'ATS Checker', short: 'ATS', icon: Search },
-  { href: '/top-mnc', label: 'Top MNCs', short: 'MNCs', icon: Building2, premium: true },
-  { href: '/import', label: 'Import', short: 'Import', icon: Link2 },
   { href: '/settings', label: 'Settings', short: 'Settings', icon: Settings },
   { href: '/admin', label: 'Admin', short: 'Admin', icon: Shield, admin: true },
 ];
@@ -121,14 +110,7 @@ export function AppShell({
             </button>
           )}
 
-          <Suspense fallback={null}>
-            <HeaderSearch />
-          </Suspense>
-
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            <div className="hidden sm:block">
-              <RunIngestButton isAdmin={isAdmin} luminous />
-            </div>
             <div className="relative" ref={menuRef}>
               <button
                 type="button"
@@ -210,7 +192,6 @@ export function AppShell({
         })}
       </nav>
 
-      <ScanLiveHud />
 
       <main className="relative z-0 mx-auto w-full min-w-0 max-w-[1440px] px-4 pb-28 pt-24 sm:px-6 lg:px-8 lg:pb-12 lg:pt-36">
         {children}

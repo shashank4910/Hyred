@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { getCurrentProfile } from '@/lib/current-user';
+import { cloudStorage } from '@/lib/cloudflare';
+import { updateD1Profile } from '@/lib/d1-resumes';
 import { embed, extractResumeInsights } from '@/lib/gemini';
 import { parseResume } from '@/lib/resume';
 import {
@@ -132,11 +134,12 @@ export async function POST(req: NextRequest) {
 
   const sb = supabaseAdmin();
   const existing = profile;
+  const cloud = cloudStorage();
 
   const resumeChanged =
     !existing.resume_text ||
     existing.resume_text !== resumeText ||
-    !existing.resume_embedding;
+    (!cloud && !existing.resume_embedding);
 
   let embedding: number[] | null = existing.resume_embedding ?? null;
   let insights = providedInsights ?? existing.insights ?? null;
@@ -150,7 +153,7 @@ export async function POST(req: NextRequest) {
           : extractResumeInsights(resumeText, profile.id).catch(() => null);
 
       const [vec, ins] = await Promise.all([
-        embed(resumeText, 'embed', profile.id),
+        cloud ? null : embed(resumeText, 'embed', profile.id),
         insightsPromise,
       ]);
       embedding = vec;
@@ -167,7 +170,7 @@ export async function POST(req: NextRequest) {
     insights = stripSearchProfile(insights);
     preferences = preferencesFromResumeInsights(preferences, insights);
 
-    const cleared = await clearMatchesForResumeChange(sb, profile.id);
+    const cleared = cloud ? 0 : await clearMatchesForResumeChange(sb, profile.id);
     if (cleared > 0) {
       console.log(
         `[profile] Resume changed — cleared ${cleared} match(es) so the next scan can re-score.`,
@@ -198,13 +201,18 @@ export async function POST(req: NextRequest) {
       profile.id,
       originalUpload.filename,
     );
-    const { error: uploadErr } = await uploadResumeFile(
+    const { error: uploadErr } = cloud?.RESUMES
+      ? await cloud.RESUMES.put(objectPath, originalUpload.buffer, {
+          httpMetadata: { contentType: originalUpload.mime },
+        }).then(() => ({ error: null }))
+      : await uploadResumeFile(
       sb,
       objectPath,
       originalUpload.buffer,
       originalUpload.mime,
     );
     if (uploadErr) {
+      if (cloud) return NextResponse.json({ error: 'Could not store the original file.' }, { status: 502 });
       console.warn('[profile] original resume upload failed:', uploadErr.message);
     } else {
       updatePayload.resume_original_path = objectPath;
@@ -214,6 +222,11 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  if (cloud) {
+    const saved = await updateD1Profile(cloud.DB, profile, updatePayload);
+    return NextResponse.json({ ok: true, profile: saved, resume_chars: resumeText.length,
+      resume_changed: resumeChanged, original_file_saved: originalSaved });
+  }
   let { data, error } = await sb
     .from('profiles')
     .update(updatePayload)
@@ -334,6 +347,11 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
   }
 
+  const cloud = cloudStorage();
+  if (cloud) {
+    const saved = await updateD1Profile(cloud.DB, profile, updatePayload);
+    return NextResponse.json({ ok: true, profile: saved });
+  }
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from('profiles')

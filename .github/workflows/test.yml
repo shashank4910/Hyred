@@ -19,6 +19,36 @@ jobs:
       - run: npm ci
       - run: node scripts/generate-pr-test-matrix.mjs
       - run: npm run typecheck
+      - run: node tests/cloudflare/d1-resumes.mjs
+
+  cloudflare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: build-only-anonymous-placeholder
+      SUPABASE_SERVICE_ROLE_KEY: build-only-server-placeholder
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run cf:install
+      - run: npm run cf:build
+      - run: npx wrangler deploy --dry-run
+      - run: npx wrangler d1 migrations apply DB --local
+      - name: Check public pages and protected routes in the local Workers runtime
+        run: |
+          npx wrangler dev --local --port 8787 --show-interactive-dev-session=false > "$RUNNER_TEMP/hyred-worker.log" 2>&1 &
+          worker=$!
+          trap 'kill "$worker" || true' EXIT
+          curl --retry 12 --retry-connrefused --retry-delay 2 --fail --silent --show-error http://localhost:8787/login > /dev/null || { cat "$RUNNER_TEMP/hyred-worker.log"; exit 1; }
+          node tests/cloudflare/smoke.mjs http://localhost:8787 || { cat "$RUNNER_TEMP/hyred-worker.log"; exit 1; }
 
   e2e-public:
     if: false

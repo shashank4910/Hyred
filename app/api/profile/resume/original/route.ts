@@ -6,18 +6,20 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { getCurrentProfile } from '@/lib/current-user';
+import { cloudStorage } from '@/lib/cloudflare';
 import { RESUME_SIGN_TTL_SEC, signResumeUrl } from '@/lib/resume-storage';
 
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(req: Request) {
   const profile = await getCurrentProfile();
   if (!profile) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 
   const sb = supabaseAdmin();
-  const { data, error } = await sb
+  const cloud = cloudStorage();
+  const { data, error } = cloud ? { data: profile, error: null } : await sb
     .from('profiles')
     .select('resume_original_path, resume_original_filename, resume_original_mime')
     .eq('id', profile.id)
@@ -54,6 +56,23 @@ export async function GET() {
     );
   }
 
+  if (cloud && (!path.startsWith(profile.id + '/original/') || path.includes('..'))) {
+    return NextResponse.json({ error: 'no_original' }, {status: 404});
+  }
+  if (cloud?.RESUMES) {
+    if (!new URL(req.url).searchParams.has('download')) {
+      return NextResponse.json({ok: true, filename, mime: profile.resume_original_mime,
+        url: '/api/profile/resume/original?download=1'});
+    }
+    const object = await cloud.RESUMES.get(path);
+    if (!object) return NextResponse.json({error: 'no_original'}, {status: 404});
+    return new Response(object.body, {headers: {
+      'Cache-Control': 'private, no-store',
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(filename),
+      'X-Content-Type-Options': 'nosniff',
+    }});
+  }
   const url = await signResumeUrl(sb, path, RESUME_SIGN_TTL_SEC);
   if (!url) {
     return NextResponse.json(
