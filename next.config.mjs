@@ -1,8 +1,21 @@
+import { fileURLToPath } from 'node:url';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  outputFileTracingRoot: fileURLToPath(new URL('.', import.meta.url)),
+  env: { HYRED_CF_BUILD: process.env.HYRED_CF_BUILD === '1' ? '1' : '0' },
+  webpack(config) {
+    if (process.env.HYRED_CF_BUILD !== '1') {
+      config.resolve.alias['@opennextjs/cloudflare'] = false;
+    }
+    return config;
+  },
   // Keep Node-only resume parsers out of the webpack graph (API routes only).
   serverExternalPackages: ['word-extractor', 'mammoth', 'pdf-parse-fork', 'unpdf'],
   experimental: {
+    ...(process.env.HYRED_BUILD_THREADS === '1'
+      ? { webpackBuildWorker: false, workerThreads: true, cpus: 1 }
+      : { webpackBuildWorker: true }),
     serverActions: {
       bodySizeLimit: '2mb',
     },

@@ -1,4 +1,6 @@
 import type { User } from '@supabase/supabase-js';
+import { cloudStorage } from './cloudflare';
+import { d1Profile } from './d1-resumes';
 import { createServerSupabase, supabaseAdmin } from './supabase/server';
 import type { Profile } from './types';
 
@@ -36,6 +38,8 @@ export async function getCurrentUser(): Promise<User | null> {
 export async function getCurrentProfile(): Promise<Profile | null> {
   const user = await getCurrentUser();
   if (!user) return null;
+  const cloud = cloudStorage();
+  if (cloud) return d1Profile(cloud.DB, user.id, user.email || `${user.id}@users.noreply`);
   return resolveProfileForUser(user);
 }
 

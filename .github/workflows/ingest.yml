@@ -1,13 +1,11 @@
 name: Daily ingest
 
 on:
-  schedule:
-    # Every 6 hours: 00:30, 06:30, 12:30, 18:30 UTC
-    - cron: '30 */6 * * *'
   workflow_dispatch: {}
 
 jobs:
   ingest:
+    if: false # Archived with the job search engine.
     runs-on: ubuntu-latest
     # Scans EVERY onboarded profile sequentially, and each profile can use up
     # to INGEST_WALL_BUDGET_MS (8 min). 15 onboarded profiles x 8 min = 120 min

@@ -1,5 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { isAdminEmail } from '@/lib/current-user';
+import { cloudStorage } from './cloudflare';
+import { d1Usage } from './d1-resumes';
 
 export type PremiumFeatureKey = 'interview_prep' | 'match_intelligence' | 'resume_studio';
 export type PremiumPlan = 'free' | 'premium_monthly' | 'premium_sprint';
@@ -21,6 +23,12 @@ export function quotaLimitForPlan(plan: PremiumPlan, feature: PremiumFeatureKey)
 
 /** Owner/admin testing: no credit cap (Resume Studio, Fix Studio, etc.). */
 async function isUnlimitedPremiumTester(profileId: string): Promise<boolean> {
+  const cloud = cloudStorage();
+  if (cloud) {
+    const row = await cloud.DB.prepare('SELECT is_admin,email FROM profiles WHERE id=?')
+      .bind(profileId).first<{is_admin:number; email:string}>();
+    return row?.is_admin === 1 || isAdminEmail(row?.email);
+  }
   const sb = supabaseAdmin();
   const { data } = await sb
     .from('profiles')
@@ -65,6 +73,14 @@ export async function getPremiumAccess(profileId: string): Promise<{
     };
   }
 
+  const cloud = cloudStorage();
+  if (cloud) {
+    const now = new Date().toISOString();
+    const row = await cloud.DB.prepare(
+      "SELECT plan,cycle_start,cycle_end FROM premium_subscriptions WHERE profile_id=? AND status='active' AND (cycle_start IS NULL OR cycle_start<=?) AND (cycle_end IS NULL OR cycle_end>?)"
+    ).bind(profileId,now,now).first<{plan:PremiumPlan; cycle_start:string|null; cycle_end:string|null}>();
+    return { plan: row?.plan ?? 'free', cycleStart: row?.cycle_start ?? null, cycleEnd: row?.cycle_end ?? null };
+  }
   const sb = supabaseAdmin();
   const { data } = await sb
     .from('premium_subscriptions')
@@ -91,6 +107,13 @@ export async function getFeatureUsage(
   const access = await getPremiumAccess(profileId);
   const limit = quotaLimitForPlan(access.plan, feature);
   const windowKind = quotaWindowKind(access.plan, feature);
+  const cloud = cloudStorage();
+  if (cloud) {
+    const cycle = windowKind === 'billing_cycle';
+    const used = await d1Usage(cloud.DB, profileId, feature,
+      cycle ? access.cycleStart : null, cycle ? access.cycleEnd : null);
+    return summarizeUsage({ used, limit });
+  }
   const sb = supabaseAdmin();
 
   let query = sb
@@ -132,6 +155,12 @@ export async function recordFeatureUsage(args: {
   feature: PremiumFeatureKey;
   eventKey: string;
 }): Promise<void> {
+  const cloud = cloudStorage();
+  if (cloud) {
+    await cloud.DB.prepare('INSERT INTO premium_usage_events(id,profile_id,feature_key,event_key,created_at) VALUES(?,?,?,?,?) ON CONFLICT(profile_id,feature_key,event_key) DO NOTHING')
+      .bind(crypto.randomUUID(),args.profileId,args.feature,args.eventKey,new Date().toISOString()).run();
+    return;
+  }
   const sb = supabaseAdmin();
   await sb.from('premium_usage_events').insert({
     profile_id: args.profileId,

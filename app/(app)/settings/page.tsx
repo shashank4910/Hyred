@@ -25,8 +25,6 @@ export default async function SettingsPage({
 
   const access = await getPremiumAccess(profile.id);
   const resumeUsage = await getFeatureUsage(profile.id, 'resume_studio');
-  const prepUsage = await getFeatureUsage(profile.id, 'interview_prep');
-  const verdictUsage = await getFeatureUsage(profile.id, 'match_intelligence');
   const showUpgrade = sp.upgrade === 'resume_studio' || (resumeUsage.remaining ?? 0) === 0;
   const isPremium = access.plan !== 'free';
   const resumeWindow = quotaWindowKind(access.plan, 'resume_studio');
@@ -110,23 +108,6 @@ export default async function SettingsPage({
           </p>
         </div>
 
-        <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-outline-variant/30 p-3">
-            <dt className="text-xs font-semibold text-text-muted">Interview Prep</dt>
-            <dd className="mt-1 text-sm font-semibold text-on-surface tabular-nums">
-              {prepUsage.used}
-              {prepUsage.limit != null ? ` / ${prepUsage.limit}` : ''} used
-            </dd>
-          </div>
-          <div className="rounded-xl border border-outline-variant/30 p-3">
-            <dt className="text-xs font-semibold text-text-muted">Match Intelligence</dt>
-            <dd className="mt-1 text-sm font-semibold text-on-surface tabular-nums">
-              {verdictUsage.limit === 0
-                ? 'Premium only'
-                : `${verdictUsage.used}${verdictUsage.limit != null ? ` / ${verdictUsage.limit}` : ''} used`}
-            </dd>
-          </div>
-        </dl>
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2">
@@ -147,7 +128,7 @@ export default async function SettingsPage({
           <FileText className="h-5 w-5 text-primary" />
           <h3 className="mt-3 font-semibold text-on-surface">My resume</h3>
           <p className="mt-1 text-sm text-on-surface-variant">
-            Upload or replace the master resume Hyred matches against.
+            Upload the resume you want to check or use for cover letters.
           </p>
         </Link>
       </section>

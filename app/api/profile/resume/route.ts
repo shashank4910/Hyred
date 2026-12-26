@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/current-user';
+import { cloudStorage } from '@/lib/cloudflare';
+import { updateD1Profile } from '@/lib/d1-resumes';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { getPremiumAccess } from '@/lib/premium';
 import { embed, extractResumeInsights } from '@/lib/gemini';
@@ -52,13 +54,14 @@ export async function POST(req: NextRequest) {
   }
 
   const sb = supabaseAdmin();
+  const cloud = cloudStorage();
   let embedding: number[] | null = null;
   let insights = profile.insights ?? null;
   let preferences: Preferences = (profile.preferences as Preferences) ?? {};
 
   try {
     const [vec, ins] = await Promise.all([
-      embed(resumeText, 'embed', profile.id),
+      cloud ? null : embed(resumeText, 'embed', profile.id),
       extractResumeInsights(resumeText, profile.id).catch(() => null),
     ]);
     embedding = vec;
@@ -73,6 +76,10 @@ export async function POST(req: NextRequest) {
   insights = stripSearchProfile(insights);
   preferences = preferencesFromResumeInsights(preferences, insights);
 
+  if (cloud) {
+    await updateD1Profile(cloud.DB, profile, {resume_text: resumeText, insights, preferences});
+    return NextResponse.json({ok: true, message: 'Resume saved to your Hyred profile.'});
+  }
   const cleared = await clearMatchesForResumeChange(sb, profile.id);
 
   const { error } = await sb
