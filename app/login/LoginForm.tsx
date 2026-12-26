@@ -46,6 +46,7 @@ export function LoginForm({ next }: { next?: string }) {
   const [acceptedLegal, setAcceptedLegal] = useState(false);
 
   const safeNext = next && next.startsWith('/') ? next : '/';
+  const googleAuthEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true';
 
   function requireLegalConsent(): boolean {
     if (mode === 'signin') return true;
@@ -120,25 +121,29 @@ export function LoginForm({ next }: { next?: string }) {
 
   return (
     <div className="card space-y-4">
-      <button
-        type="button"
-        onClick={googleSignIn}
-        disabled={googleLoading || loading || (mode === 'signup' && !acceptedLegal)}
-        className="btn w-full justify-center gap-2"
-      >
-        {googleLoading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <GoogleIcon />
-        )}
-        Continue with Google
-      </button>
+      {googleAuthEnabled && (
+        <>
+          <button
+            type="button"
+            onClick={googleSignIn}
+            disabled={googleLoading || loading || (mode === 'signup' && !acceptedLegal)}
+            className="btn w-full justify-center gap-2"
+          >
+            {googleLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <GoogleIcon />
+            )}
+            Continue with Google
+          </button>
 
-      <div className="flex items-center gap-3 text-xs text-on-surface-variant">
-        <span className="h-px flex-1 bg-outline-variant" />
-        or
-        <span className="h-px flex-1 bg-outline-variant" />
-      </div>
+          <div className="flex items-center gap-3 text-xs text-on-surface-variant">
+            <span className="h-px flex-1 bg-outline-variant" />
+            or
+            <span className="h-px flex-1 bg-outline-variant" />
+          </div>
+        </>
+      )}
 
       <form onSubmit={submit} className="space-y-3">
         <div className="relative">
