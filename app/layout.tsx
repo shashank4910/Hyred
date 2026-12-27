@@ -4,8 +4,9 @@ import { AppToaster } from './_components/AppToaster';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://www.hyred.in'),
   title: { default: 'Hyred', template: '%s · Hyred' },
-  description: 'AI that matches you to the right jobs and tailors your resume to get you Hyred.',
+  description: 'Check your resume, compare it with a job description and tailor your resume and cover letter with Hyred.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

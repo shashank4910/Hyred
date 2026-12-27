@@ -19,6 +19,7 @@ jobs:
       - run: npm ci
       - run: node scripts/generate-pr-test-matrix.mjs
       - run: npm run typecheck
+      - run: node --import tsx --test tests/unit/application.test.ts tests/unit/job-comparison.test.ts
       - run: node --import tsx --test tests/unit/llm-pool-sql.test.ts
       - run: node --import tsx --test tests/unit/llm-master-import.test.ts
       - run: node tests/cloudflare/d1-resumes.mjs

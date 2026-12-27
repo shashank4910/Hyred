@@ -48,5 +48,10 @@ export default function CoverLetterPage() {
     {letter && <label className="mt-6 block font-semibold">Your draft
       <textarea className={input} rows={15} value={letter} onChange={e => setLetter(e.target.value)} />
     </label>}
+    {letter && <div className="mt-4 flex gap-3">{(['pdf','docx'] as const).map(format=>
+      <button key={format} className="btn" onClick={async()=>{
+        try { await (await import('@/lib/application-export')).downloadDocument(letter,'Cover letter',format); }
+        catch { setError('Could not export this letter. Please retry.'); }
+      }}>Download {format.toUpperCase()}</button>)}</div>}
   </div>;
 }

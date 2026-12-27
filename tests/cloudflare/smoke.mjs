@@ -9,6 +9,10 @@ export async function smoke(origin) {
     console.log(status,path);
     return res;
   };
+  assert.match(await (await check('/',200)).text(), /free-tools\/ats-score-checker/);
+  assert.match(await (await check('/resume-job-description-match',200)).text(), /Match your resume to a job description/i);
+  await check('/api/applications',401);
+  await check('/api/applications',401,json({action:'save'}));
   await check('/free-tools/ats-score-checker',200);
   await check('/login',200);
   for (const path of ['/cover-letter','/ats-checker/fix','/onboarding']) {
