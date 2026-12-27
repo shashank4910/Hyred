@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { gateAtsChecks } from '@/lib/ats-consistency';
 import { buildFactChecks } from '@/lib/ats-fact-checks';
 import {
@@ -15,6 +15,23 @@ import {
   resumeContainsEvidence,
 } from '@/lib/ats-resume-parse';
 import type { AtsReportCheck } from '@/lib/ats-report';
+import { runSemanticReview } from '@/lib/ats-semantic-review';
+
+vi.mock('server-only', () => ({}));
+
+it('does not suggest invented metrics in resume bullets', async () => {
+  const source = 'Built reports for the team.';
+  const checks = await runSemanticReview(source, {
+    chatFn: async () => JSON.stringify({ checks: [{
+      id: 'semantic-impact', status: 'warn', detail: 'Add measurable results.', evidence: [source],
+      suggestions: [
+        { found: source, suggestion: 'Built reports that reduced time by 30%.' },
+        { found: source, suggestion: 'Built reports to improve team visibility.' },
+      ],
+    }] }),
+  });
+  expect(checks[0].suggestions).toEqual([{ found: source, suggestion: 'Built reports to improve team visibility.' }]);
+});
 
 const fixture = (name: string) =>
   readFileSync(join(process.cwd(), 'tests/fixtures/ats-resumes', name), 'utf8');
