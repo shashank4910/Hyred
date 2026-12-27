@@ -31,7 +31,6 @@ import {
 } from '@/lib/profile-seniority';
 import { isResumeFilename, RESUME_FILE_ACCEPT } from '@/lib/resume-upload';
 import PremiumSelect from '@/app/_components/ui/PremiumSelect';
-import { triggerJobScan } from '../_components/triggerJobScan';
 
 type Initial = {
   email: string;
@@ -357,15 +356,15 @@ export function OnboardingForm({ initial }: { initial: Initial }) {
           if (resumeFile?.name) setOriginalFilename(resumeFile.name);
         }
 
-        const isFirstResume = initial.resumeChars === 0 && data.reembedded;
+        const isFirstResume = initial.resumeChars === 0 && (data.resume_changed || data.reembedded);
         if (!opts?.silent) {
           toast.success(
             source === 'auto'
-              ? 'Profile saved — job matches will use this resume'
-              : data.reembedded
+              ? 'Your resume is saved'
+              : data.resume_changed || data.reembedded
                 ? isFirstResume
                   ? `Profile saved · resume ready (${data.resume_chars.toLocaleString()} chars)`
-                  : `Saved · resume embedded (${data.resume_chars.toLocaleString()} chars)`
+                  : `Resume saved (${data.resume_chars.toLocaleString()} chars)`
                 : 'Preferences saved',
             { id: toastId },
           );
@@ -385,14 +384,7 @@ export function OnboardingForm({ initial }: { initial: Initial }) {
         startTransition(() => router.refresh());
 
         if (isFirstResume) {
-          void triggerJobScan({
-            autoFlow: true,
-            onComplete: (result) => {
-              if (result.matchesCreated > 0) {
-                startTransition(() => router.push('/'));
-              }
-            },
-          });
+          startTransition(() => router.push('/ats-checker'));
         }
 
         return true;
@@ -572,7 +564,7 @@ export function OnboardingForm({ initial }: { initial: Initial }) {
     <div className="space-y-5">
       {isDirty && (
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-          You have unsaved changes. Save your profile so job matches stay aligned with your resume.
+          Save your changes to use the updated resume.
         </p>
       )}
 
@@ -878,8 +870,7 @@ function UnsavedProfileModal({
               Profile not saved
             </h2>
             <p className="text-sm text-on-surface-variant mt-1">
-              You have changes that are not saved yet. If you leave now, job matches may not
-              reflect your latest resume and preferences.
+              If you leave now, your latest edits will be lost.
             </p>
           </div>
         </div>

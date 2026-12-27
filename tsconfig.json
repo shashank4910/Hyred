@@ -19,5 +19,5 @@
     }
   },
   "include": ["next-env.d.ts", "types/**/*.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
-  "exclude": ["node_modules", "vitest.config.ts", "playwright.config.ts", "tests/**/*"]
+  "exclude": ["node_modules", "open-next.config.ts", "vitest.config.ts", "playwright.config.ts", "tests/**/*", "archive/**/*", ".next/types/**/*"]
 }
