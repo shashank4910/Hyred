@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { poolAcquireStatement } from '../../lib/llm-pool-sql';
+import { taskRoutes, paidOpenRouterModel } from '../../lib/llm-task-routing';
 
 test('pool rotates eligible keys and respects cooldown, daily budget and provider', () => {
   const db = new DatabaseSync(':memory:');
@@ -44,5 +45,31 @@ test('recent real answers take priority and rotate among healthy keys', () => {
   assert.equal(take([],now+1),'c');
   assert.equal(take(['b','c'],now+2),'a');
   assert.equal(take([],now+86400001),'b');
+  db.close();
+});
+
+test('task routes keep paid OpenRouter outside free review routes', () => {
+  const review = taskRoutes('ats_semantic_review').flat();
+  assert.deepEqual(review.slice(0, 2), ['groq', 'routeway']);
+  assert.ok(review.includes('cloudflare'));
+  assert.ok(!review.includes('google') && !review.includes('openrouter'));
+  assert.equal(paidOpenRouterModel, 'openai/gpt-4o-mini');
+  assert.ok(taskRoutes('resume_rewrite').flat().includes('openrouter'));
+});
+
+test('task migration preserves encrypted master keys and disables unreviewed imports', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const migration of ['0003_llm_pool.sql','0004_llm_master_import.sql','0005_llm_health_index.sql'])
+    db.exec(readFileSync('cloudflare/migrations/' + migration, 'utf8'));
+  const master = db.prepare('INSERT INTO llm_master_keys(fingerprint,platform,encrypted_key,created_at) VALUES(?,?,?,?)');
+  master.run('c','cohere','encrypted-c','today');
+  master.run('n','nara','encrypted-n','today');
+  db.prepare('INSERT INTO llm_pool_keys(id,provider,fingerprint,encrypted_key,label,model,is_active,created_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run('g','google','g','encrypted-g','Master import','old',1,'today');
+  db.exec(readFileSync('cloudflare/migrations/0006_task_models.sql','utf8'));
+  const rows = db.prepare('SELECT provider,encrypted_key,is_active FROM llm_pool_keys ORDER BY provider').all();
+  assert.deepEqual(rows.map(r => [r.provider,r.encrypted_key,r.is_active]), [
+    ['cohere','encrypted-c',1], ['google','encrypted-g',0], ['nara','encrypted-n',1],
+  ]);
   db.close();
 });
