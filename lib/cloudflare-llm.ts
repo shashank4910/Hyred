@@ -244,8 +244,10 @@ export async function cloudflareChat(system: string, user: string, temperature: 
       const start = Date.now();
       let status = 503, tokens = 0, cooldown = 0, content: string | undefined;
       try {
+        // A slow free endpoint must leave time for other keys and the final fallback.
+        const attemptTimeout = providers.includes('openai') ? timeoutMs : Math.min(timeoutMs, 6000);
         const result = await requestModel(provider, await decrypt(row.encrypted_key), row.model, system, user,
-          temperature, json, maxTokens, Math.max(1, Math.min(timeoutMs, deadline - Date.now())));
+          temperature, json, maxTokens, Math.max(1, Math.min(attemptTimeout, deadline - Date.now())));
         status = result.status;
         if ('content' in result) { content = result.content; tokens = result.tokens; }
         else if (status === 429 || status >= 500) cooldown = Date.now() + result.retry * 1000;
