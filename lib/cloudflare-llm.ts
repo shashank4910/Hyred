@@ -1,7 +1,8 @@
 import 'server-only';
 import { cloudStorage } from './cloudflare';
 import { poolAcquireStatement } from './llm-pool-sql';
-import { canRouteImportedKey, freePoolProviders, poolProviders, providerRequest, type PoolProvider } from './llm-provider-registry';
+import { taskRoutes, paidOpenRouterModel } from './llm-task-routing';
+import { canRouteImportedKey, poolProviders, providerRequest, type PoolProvider } from './llm-provider-registry';
 export { isPoolProvider, poolProviders, type PoolProvider } from './llm-provider-registry';
 
 export interface PoolKey {
@@ -158,13 +159,14 @@ export async function poolUsage(days: number) {
 type Completion = { choices?: Array<{ message?: { content?: string }; finish_reason?: string }>; usage?: { total_tokens?: number } };
 type ModelResult = { status: 200; content: string; tokens: number } | { status: number; retry: number };
 async function requestModel(provider: PoolProvider, key: string, model: string, system: string, user: string,
-  temperature: number, json: boolean, maxTokens: number, timeout: number): Promise<ModelResult> {
+  temperature: number, json: boolean, maxTokens: number, timeout: number, paid = false): Promise<ModelResult> {
   const destination = providerRequest(provider, key);
   const response = await fetch(destination.url, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
     headers: { authorization: 'Bearer ' + destination.token, 'content-type': 'application/json',
       ...(provider === 'routeway' ? {'User-Agent':'Hyred/1.0'} : {}) },
     body: JSON.stringify({ model, temperature, max_tokens: maxTokens,
+      ...(provider === 'openrouter' ? {provider:{max_price:{prompt:paid ? 1 : 0, completion:paid ? 4 : 0}}} : {}),
       ...(json && ['openrouter','openai','groq','google'].includes(provider) ? { response_format: { type: 'json_object' } } : {}),
       messages: [{ role: 'system', content: system + (json ? '\nReturn a JSON object only.' : '') }, { role: 'user', content: user }] }),
   });
@@ -176,6 +178,12 @@ async function requestModel(provider: PoolProvider, key: string, model: string, 
   const choice = result.choices?.[0];
   const content = choice?.message?.content?.trim();
   if (!content || choice?.finish_reason === 'length' || choice?.finish_reason === 'error') return { status: 502, retry: 30 };
+  if (json) {
+    try {
+      const parsed = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/gi, ''));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { status: 502, retry: 30 };
+    } catch { return { status: 502, retry: 30 }; }
+  }
   return { status: 200, content, tokens: result.usage?.total_tokens ?? 0 };
 }
 
@@ -200,8 +208,8 @@ export async function testPoolKey(id: string) {
   }
 }
 
-async function acquire(provider: PoolProvider | PoolProvider[], excluded: string[], now: number) {
-  const {sql, values} = poolAcquireStatement(provider, excluded, now);
+async function acquire(provider: PoolProvider | PoolProvider[], excluded: string[], now: number, ignoreCooldown = false) {
+  const {sql, values} = poolAcquireStatement(provider, excluded, now, ignoreCooldown);
   return db().prepare(sql).bind(...values).first<PoolKey>();
 }
 
@@ -229,48 +237,50 @@ export async function cloudflareChat(system: string, user: string, temperature: 
   operation: string, maxTokens = 4096, timeoutMs = 12000, profileId?: string): Promise<string> {
   await checkRate('global', 600);
   if (profileId) await checkRate('user:' + profileId, 120);
-  const deadline = Date.now() + timeoutMs * 2;
+  const deadline = Date.now() + timeoutMs * 2.5;
   const excluded: string[] = [];
   let attempts = 0;
-  // Rotate all enabled free keys by last use. Keep the paid provider last.
-  for (const providers of [freePoolProviders, ['openai'] as PoolProvider[]]) {
-    const attemptLimit = providers.includes('openai') ? 4 : 3;
-    while (attempts < attemptLimit && Date.now() < deadline) {
+  // Reserve time for the paid fallback. Rotate within each task's preferred providers.
+  const freeDeadline = Date.now() + timeoutMs * 1.5;
+  for (const providers of taskRoutes(operation)) {
+    let stageAttempts = 0;
+    while (stageAttempts < 2 && attempts < 6 && Date.now() < freeDeadline) {
       const row = await acquire(providers, excluded, Date.now());
       if (!row) break;
-      const provider = row.provider;
       excluded.push(row.id);
       attempts++;
+      stageAttempts++;
       const start = Date.now();
       let status = 503, tokens = 0, cooldown = 0, content: string | undefined;
       try {
-        // A slow free endpoint must leave time for other keys and the final fallback.
-        const attemptTimeout = providers.includes('openai') ? timeoutMs : Math.min(timeoutMs, 6000);
-        const result = await requestModel(provider, await decrypt(row.encrypted_key), row.model, system, user,
-          temperature, json, maxTokens, Math.max(1, Math.min(attemptTimeout, deadline - Date.now())));
+        const slow = ['cloudflare','cohere','freemodel','bazaarlink','nara'].includes(row.provider);
+        const result = await requestModel(row.provider, await decrypt(row.encrypted_key), row.model, system, user,
+          temperature, json, maxTokens, Math.max(1, Math.min(slow ? 6000 : 4500, freeDeadline - Date.now())));
         status = result.status;
         if ('content' in result) { content = result.content; tokens = result.tokens; }
         else if (status === 429 || status >= 500) cooldown = Date.now() + result.retry * 1000;
         else if ([400, 401, 402, 403, 404].includes(status)) cooldown = Date.now() + 3600000;
       } catch { cooldown = Date.now() + 30000; }
-      await record(row.id, provider, operation, status === 200 ? 'success' : String(status), tokens, Date.now() - start, cooldown);
+      await record(row.id, row.provider, operation, status === 200 ? 'success' : String(status), tokens, Date.now() - start, cooldown);
       if (content) return content;
     }
-    const provider = providers.includes('openai') ? 'openai' : 'openrouter';
-    // Environment keys are used only when no managed keys exist for this provider.
-    const exists = await db().prepare('SELECT id FROM llm_pool_keys WHERE provider=? LIMIT 1').bind(provider).first();
-    const envKey = provider === 'openrouter' ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY;
-    if (!exists && envKey && attempts < attemptLimit && Date.now() < deadline) {
-      attempts++;
-      const start = Date.now();
-      try {
-        const result = await requestModel(provider, envKey, poolProviders[provider].model, system, user,
-          temperature, json, maxTokens, Math.max(1, Math.min(timeoutMs, deadline - Date.now())));
-        await record('env:' + provider, provider, operation, result.status === 200 ? 'success' : String(result.status),
-          'tokens' in result ? result.tokens : 0, Date.now() - start, 0);
-        if ('content' in result && result.content) return result.content;
-      } catch { /* Try the next provider within the request deadline. */ }
-    }
+  }
+  // OpenRouter is the final paid option. The price ceiling is in USD per million tokens.
+  // A free-model rate limit should not prevent a paid-model request on the same key.
+  const paidRow = await acquire('openrouter', [], Date.now(), true);
+  const exists = await db().prepare('SELECT id FROM llm_pool_keys WHERE provider=? LIMIT 1').bind('openrouter').first();
+  const paidKey = paidRow ? await decrypt(paidRow.encrypted_key) : !exists ? process.env.OPENROUTER_API_KEY : undefined;
+  if (paidKey) {
+    const start = Date.now();
+    let status = 503, tokens = 0, content: string | undefined;
+    try {
+      const result = await requestModel('openrouter', paidKey, paidOpenRouterModel, system, user,
+        temperature, json, maxTokens, Math.max(1, Math.min(timeoutMs, deadline - Date.now())), true);
+      status = result.status;
+      if ('content' in result) { content = result.content; tokens = result.tokens; }
+    } catch { /* Record the failed fallback. */ }
+    await record(paidRow?.id ?? 'env:openrouter', 'openrouter', operation + ':paid', status === 200 ? 'success' : String(status), tokens, Date.now() - start, 0);
+    if (content) return content;
   }
   throw new Error('AI providers are unavailable or no Hyred AI key is configured.');
 }
