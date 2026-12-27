@@ -50,11 +50,29 @@ test('recent real answers take priority and rotate among healthy keys', () => {
 
 test('task routes keep paid OpenRouter outside free review routes', () => {
   const review = taskRoutes('ats_semantic_review').flat();
-  assert.deepEqual(review.slice(0, 2), ['groq', 'routeway']);
+  assert.deepEqual(review.slice(0, 4), ['agnes', 'nvidia', 'groq', 'routeway']);
+  assert.ok(review.includes('nvidia'));
   assert.ok(review.includes('cloudflare'));
   assert.ok(!review.includes('google') && !review.includes('openrouter'));
   assert.equal(paidOpenRouterModel, 'openai/gpt-4o-mini');
-  assert.ok(taskRoutes('resume_rewrite').flat().includes('openrouter'));
+  assert.ok(!taskRoutes('resume_rewrite').flat().includes('openrouter'));
+});
+
+test('restore only imported Agnes and NVIDIA keys with updated models', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const migration of ['0003_llm_pool.sql','0004_llm_master_import.sql'])
+    db.exec(readFileSync('cloudflare/migrations/' + migration, 'utf8'));
+  const insert = db.prepare('INSERT INTO llm_pool_keys(id,provider,fingerprint,encrypted_key,label,model,is_active,created_at) VALUES(?,?,?,?,?,?,?,?)');
+  insert.run('a','agnes','a','cipher-a','Master import','old',0,'today');
+  insert.run('n','nvidia','n','cipher-n','Master import','old',0,'today');
+  insert.run('custom','agnes','custom','cipher-custom','Custom','custom-model',0,'today');
+  db.exec(readFileSync('cloudflare/migrations/0007_agnes_nvidia_models.sql', 'utf8'));
+  const rows = db.prepare('SELECT id,model,is_active,encrypted_key FROM llm_pool_keys ORDER BY id').all();
+  assert.deepEqual(rows.map(r => [r.id,r.model,r.is_active,r.encrypted_key]), [
+    ['a','agnes-3.0-flash',1,'cipher-a'], ['custom','custom-model',0,'cipher-custom'],
+    ['n','thinkingmachines/inkling-2-mini',1,'cipher-n'],
+  ]);
+  db.close();
 });
 
 test('task migration preserves encrypted master keys and disables unreviewed imports', () => {
