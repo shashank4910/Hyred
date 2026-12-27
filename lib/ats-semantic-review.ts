@@ -106,7 +106,7 @@ function criterionFor(
 function buildSystemPrompt(): string {
   return `You are an ATS resume auditor. Return ONLY valid JSON (no markdown).
 
-Analyze the resume for MEANING issues only. Do not invent text.
+Analyze the resume for MEANING issues only. Do not invent text, accomplishments, or metrics. Never propose a number or percentage that is absent from the quoted source. Suggest adding a real metric in words instead.
 
 Required JSON shape:
 {
@@ -275,7 +275,11 @@ function groundCheck(
       (s) =>
         s?.found &&
         s?.suggestion &&
-        resumeContainsEvidence(resumeText, String(s.found)),
+        resumeContainsEvidence(resumeText, String(s.found)) &&
+        // A rewritten bullet must not introduce numbers absent from its source.
+        (String(s.suggestion).match(/\d+(?:[.,]\d+)?%?/g) ?? []).every(
+          (number) => new Set<string>(String(s.found).match(/\d+(?:[.,]\d+)?%?/g) ?? []).has(number),
+        ),
     )
     .slice(0, 8)
     .map((s) => ({ found: String(s.found), suggestion: String(s.suggestion) }));
