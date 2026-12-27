@@ -1,6 +1,6 @@
 # Cloudflare AI key routing
 
-Hyred uses OpenRouter first and OpenAI as the paid last resort. The Cloudflare
+Hyred rotates enabled free-tier chat keys and keeps OpenAI as the paid last resort. The Cloudflare
 path stores managed keys encrypted with AES-GCM in D1. Set the Worker secret
 `HYRED_LLM_KEY_SECRET` to a unique random value of at least 32 characters
 before adding keys. Keep a secure backup of this value. Changing it without
@@ -18,6 +18,13 @@ Retries are bounded by a request deadline. Embeddings use the same pool and
 the 1536-dimensional text-embedding-3-small model. Existing Worker environment
 keys are used for a provider only when it has no managed keys. Disabling all
 managed keys therefore disables that provider's environment fallback too.
+
+The admin page imports FreeLLMAPI JSON exports. Each distinct platform/key pair
+is encrypted. Supported routes are tested with a synthetic prompt before they
+are enabled. Unsupported entries remain encrypted for review. The export has no
+base URLs. Routes use the fixed allowlist in `lib/llm-provider-registry.ts` and
+never automatically use custom endpoints. Free tiers and billing settings can
+change. Imported OpenRouter free chat keys are excluded from paid embeddings.
 
 ## Acceptance and evidence
 

@@ -1,12 +1,8 @@
 import 'server-only';
 import { cloudStorage } from './cloudflare';
 import { poolAcquireStatement } from './llm-pool-sql';
-
-export const poolProviders = {
-  openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'meta-llama/llama-3.1-8b-instruct' },
-  openai: { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' },
-} as const;
-export type PoolProvider = keyof typeof poolProviders;
+import { canRouteImportedKey, freePoolProviders, poolProviders, providerRequest, type PoolProvider } from './llm-provider-registry';
+export { isPoolProvider, poolProviders, type PoolProvider } from './llm-provider-registry';
 
 export interface PoolKey {
   id: string;
@@ -21,10 +17,6 @@ export interface PoolKey {
   tokens_today: number;
   requests_today: number;
   cooldown_until_ms: number;
-}
-
-export function isPoolProvider(value: unknown): value is PoolProvider {
-  return value === 'openrouter' || value === 'openai';
 }
 
 function db() {
@@ -68,6 +60,38 @@ export async function addPoolKey(provider: PoolProvider, key: string, label: str
   return id;
 }
 
+// The master file is retained encrypted, including keys without a supported route.
+// Only fixed, reviewed destinations can enter the routing pool.
+export async function importMasterKeys(entries: Array<{platform:string; key:string}>) {
+  const pendingIds: string[] = [];
+  let stored = 0, archived = 0;
+  for (const entry of entries) {
+    const platform = entry.platform.trim().toLowerCase();
+    const key = entry.key.trim();
+    const fingerprint = encode(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(platform + ':' + key))));
+    const encrypted = await encrypt(key);
+    const now = new Date().toISOString();
+    await db().prepare('INSERT OR IGNORE INTO llm_master_keys(fingerprint,platform,encrypted_key,created_at) VALUES(?,?,?,?)')
+      .bind(fingerprint, platform, encrypted, now).run();
+    stored++;
+    if (!canRouteImportedKey(platform, key)) { archived++; continue; }
+    const id = crypto.randomUUID();
+    await db().prepare('INSERT OR IGNORE INTO llm_pool_keys(id,provider,fingerprint,encrypted_key,label,model,created_at) VALUES(?,?,?,?,?,?,?)')
+      .bind(id, platform, fingerprint, encrypted, 'Master import', poolProviders[platform].model, now).run();
+    const row = await db().prepare('SELECT id,is_active FROM llm_pool_keys WHERE fingerprint=?').bind(fingerprint).first<{id:string;is_active:number}>();
+    if (row) {
+      await db().prepare('UPDATE llm_master_keys SET pool_id=? WHERE fingerprint=?').bind(row.id, fingerprint).run();
+      if (!row.is_active) pendingIds.push(row.id);
+    }
+  }
+  return {stored, archived, pendingIds};
+}
+
+export async function masterKeySummary() {
+  return (await db().prepare('SELECT platform,COUNT(*) AS count,SUM(CASE WHEN pool_id IS NULL THEN 1 ELSE 0 END) AS archived FROM llm_master_keys GROUP BY platform ORDER BY platform')
+    .all<{platform:string;count:number;archived:number}>()).results;
+}
+
 export async function listPoolKeys() {
   const today = new Date().toISOString().slice(0, 10);
   const rows = (await db().prepare('SELECT * FROM llm_pool_keys ORDER BY provider,priority,created_at').all<PoolKey & { created_at: string }>()).results;
@@ -86,6 +110,7 @@ export async function changePoolKey(id: string, active: boolean) {
     .bind(active ? 1 : 0, id).run()).meta.changes > 0;
 }
 export async function removePoolKey(id: string) {
+  await db().prepare('DELETE FROM llm_master_keys WHERE pool_id=?').bind(id).run();
   return (await db().prepare('DELETE FROM llm_pool_keys WHERE id=?').bind(id).run()).meta.changes > 0;
 }
 
@@ -134,12 +159,14 @@ type Completion = { choices?: Array<{ message?: { content?: string }; finish_rea
 type ModelResult = { status: 200; content: string; tokens: number } | { status: number; retry: number };
 async function requestModel(provider: PoolProvider, key: string, model: string, system: string, user: string,
   temperature: number, json: boolean, maxTokens: number, timeout: number): Promise<ModelResult> {
-  const response = await fetch(poolProviders[provider].url, {
+  const destination = providerRequest(provider, key);
+  const response = await fetch(destination.url, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
-    headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+    headers: { authorization: 'Bearer ' + destination.token, 'content-type': 'application/json',
+      ...(provider === 'routeway' ? {'User-Agent':'Hyred/1.0'} : {}) },
     body: JSON.stringify({ model, temperature, max_tokens: maxTokens,
-      ...(json ? { response_format: { type: 'json_object' } } : {}),
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+      ...(json && ['openrouter','openai','groq','google'].includes(provider) ? { response_format: { type: 'json_object' } } : {}),
+      messages: [{ role: 'system', content: system + (json ? '\nReturn a JSON object only.' : '') }, { role: 'user', content: user }] }),
   });
   if (!response.ok) {
     const retry = Number(response.headers.get('retry-after'));
@@ -156,16 +183,24 @@ async function requestModel(provider: PoolProvider, key: string, model: string, 
 export async function testPoolKey(id: string) {
   const row = await db().prepare('SELECT * FROM llm_pool_keys WHERE id=?').bind(id).first<PoolKey>();
   if (!row) return false;
+  const started = Date.now();
   try {
     const result = await requestModel(row.provider, await decrypt(row.encrypted_key), row.model,
-      'Reply briefly.', 'Reply with OK.', 0, false, 16, 12000);
-    if (!('content' in result)) return false;
+      'Reply briefly.', 'Reply with OK.', 0, false, 512, 25000);
+    if (!('content' in result)) {
+      await record(row.id, row.provider, 'key-test', String(result.status), 0, Date.now() - started, 0);
+      return false;
+    }
+    await record(row.id, row.provider, 'key-test', 'success', result.tokens, Date.now() - started, 0);
     await changePoolKey(id, true);
     return true;
-  } catch { return false; }
+  } catch {
+    await record(row.id, row.provider, 'key-test', '503', 0, Date.now() - started, 0).catch(() => {});
+    return false;
+  }
 }
 
-async function acquire(provider: PoolProvider, excluded: string[], now: number) {
+async function acquire(provider: PoolProvider | PoolProvider[], excluded: string[], now: number) {
   const {sql, values} = poolAcquireStatement(provider, excluded, now);
   return db().prepare(sql).bind(...values).first<PoolKey>();
 }
@@ -197,10 +232,13 @@ export async function cloudflareChat(system: string, user: string, temperature: 
   const deadline = Date.now() + timeoutMs * 2;
   const excluded: string[] = [];
   let attempts = 0;
-  for (const provider of ['openrouter', 'openai'] as const) {
-    while (attempts < 4 && Date.now() < deadline) {
-      const row = await acquire(provider, excluded, Date.now());
+  // Rotate all enabled free keys by last use. Keep the paid provider last.
+  for (const providers of [freePoolProviders, ['openai'] as PoolProvider[]]) {
+    const attemptLimit = providers.includes('openai') ? 4 : 3;
+    while (attempts < attemptLimit && Date.now() < deadline) {
+      const row = await acquire(providers, excluded, Date.now());
       if (!row) break;
+      const provider = row.provider;
       excluded.push(row.id);
       attempts++;
       const start = Date.now();
@@ -211,17 +249,16 @@ export async function cloudflareChat(system: string, user: string, temperature: 
         status = result.status;
         if ('content' in result) { content = result.content; tokens = result.tokens; }
         else if (status === 429 || status >= 500) cooldown = Date.now() + result.retry * 1000;
-        else if (status === 401 || status === 403) cooldown = Date.now() + 3600000;
+        else if ([400, 401, 402, 403, 404].includes(status)) cooldown = Date.now() + 3600000;
       } catch { cooldown = Date.now() + 30000; }
       await record(row.id, provider, operation, status === 200 ? 'success' : String(status), tokens, Date.now() - start, cooldown);
       if (content) return content;
-      // Reserve a chance for the paid fallback when the primary pool is large.
-      if (provider === 'openrouter' && attempts >= 3) break;
     }
+    const provider = providers.includes('openai') ? 'openai' : 'openrouter';
     // Environment keys are used only when no managed keys exist for this provider.
     const exists = await db().prepare('SELECT id FROM llm_pool_keys WHERE provider=? LIMIT 1').bind(provider).first();
     const envKey = provider === 'openrouter' ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY;
-    if (!exists && envKey && attempts < 4 && Date.now() < deadline) {
+    if (!exists && envKey && attempts < attemptLimit && Date.now() < deadline) {
       attempts++;
       const start = Date.now();
       try {
@@ -247,6 +284,8 @@ export async function cloudflareEmbed(input: string, operation: string, profileI
       const row = await acquire(provider, excluded, Date.now());
       if (!row) break;
       excluded.push(row.id);
+      // Imported OpenRouter free chat keys must not trigger paid embeddings.
+      if (provider === 'openrouter' && row.model === 'openrouter/free') continue;
       attempts++;
       const start = Date.now();
       let vector: number[] | undefined, tokens = 0, status = 503, cooldown = 0;
