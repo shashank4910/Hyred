@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Mail, Lock, Loader2 } from 'lucide-react';
-import { supabaseBrowser } from '@/lib/supabase/client';
 import { SignUpLegalConsent } from '@/app/_components/LegalConsentFields';
 
 type Mode = 'signin' | 'signup';
@@ -61,38 +60,19 @@ export function LoginForm({ next }: { next?: string }) {
     setError(null);
     setInfo(null);
     try {
-      if (mode === 'signin') {
-        const { error } = await supabaseBrowser.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (error) throw error;
-        router.push(safeNext);
-        router.refresh();
-      } else {
-        if (!requireLegalConsent()) {
-          setLoading(false);
-          return;
-        }
-        const { data, error } = await supabaseBrowser.auth.signUp({
-          email,
-          password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`,
-          },
-        });
-        if (error) throw error;
-        // If email confirmation is required, there is no active session yet.
-        if (!data.session) {
-          setInfo(
-            'Check your inbox to confirm your email, then sign in. (If confirmation is disabled, just sign in.)',
-          );
-          setMode('signin');
-        } else {
-          router.push(safeNext);
-          router.refresh();
-        }
+      if (mode === 'signup' && !requireLegalConsent()) {
+        setLoading(false);
+        return;
       }
+      const response = await fetch(`/api/auth/${mode}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Authentication failed.');
+      router.push(safeNext);
+      router.refresh();
     } catch (e) {
       setError(friendlyAuthError(e));
     } finally {
@@ -104,19 +84,7 @@ export function LoginForm({ next }: { next?: string }) {
     if (!requireLegalConsent()) return;
     setGoogleLoading(true);
     setError(null);
-    try {
-      const { error } = await supabaseBrowser.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`,
-        },
-      });
-      if (error) throw error;
-      // Browser redirects to Google — no further action here.
-    } catch (e) {
-      setError(friendlyAuthError(e));
-      setGoogleLoading(false);
-    }
+    window.location.assign(`/auth/google?next=${encodeURIComponent(safeNext)}`);
   }
 
   return (

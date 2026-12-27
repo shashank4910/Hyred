@@ -1,0 +1,19 @@
+name = "hyred-resume"
+main = ".open-next/worker.js"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[assets]
+binding = "ASSETS"
+directory = ".open-next/assets"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hyred-resume"
+database_id = "719f9ab4-b2a3-4829-ad9b-24a5331efb7d"
+migrations_dir = "cloudflare/migrations"
+
+[[r2_buckets]]
+binding = "RESUMES"
+bucket_name = "hyred-resumes"

@@ -81,3 +81,11 @@
 * Live browser verification on the Worker showed the rendered email sign-in form, sign-up form with legal consent, and the expected `Invalid login credentials` response from the new Supabase project. A real successful account creation was not performed because no test email was authorized.
 * The new Supabase project has Google OAuth disabled. `LoginForm.tsx` now gates the Google button behind `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED`; the Cloudflare build sets it to false so users are not sent to a broken provider. Re-enable only after configuring Google OAuth in `tutor`.
 * `www.hyred.in` still resolves to Vercel DNS (`ns1.vercel-dns.com` / `ns2.vercel-dns.com`). The Worker is live on its `workers.dev` URL; moving the branded domain requires a separate DNS/nameserver change.
+
+## 7. Cloudflare-only auth and branded-domain checkpoint (December 27, 2026)
+
+* Supabase is no longer used by the new login path. D1 migration `0002_auth.sql` adds `auth_users`, `auth_sessions`, and `auth_oauth_states`; the Worker owns password login, sessions, and Google OAuth callbacks.
+* Worker version `6e008624-72df-4fed-ba91-a0dd66d7fbd3` is live at `https://hyred-resume.seedhibaat.workers.dev`. The Cloudflare production build and typecheck passed.
+* The `hyred.in` zone was added to Cloudflare account `cc44de269b4c7292c4918a6bca434a81`, and both `hyred.in` and `www.hyred.in` are attached to Worker `hyred-resume`.
+* Cloudflare assigned nameservers `cosmin.ns.cloudflare.com` and `tori.ns.cloudflare.com`. The domain still publicly reports Vercel nameservers, so the branded URL is not live until the registrar nameservers are changed.
+* Old Supabase runtime secrets `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` were deleted from the Worker. Google OAuth secrets still need to be created and stored after the branded callback URL is active.

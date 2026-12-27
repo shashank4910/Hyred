@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/current-user';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { cloudStorage } from '@/lib/cloudflare';
+import { updateD1Profile } from '@/lib/d1-resumes';
 import { getPremiumAccess } from '@/lib/premium';
-import { embed, extractResumeInsights } from '@/lib/gemini';
-import {
-  clearMatchesForResumeChange,
-  preferencesFromResumeInsights,
-  stripSearchProfile,
-} from '@/lib/profile-insights';
+import { extractResumeInsights } from '@/lib/gemini';
+import { preferencesFromResumeInsights, stripSearchProfile } from '@/lib/profile-insights';
 import type { Preferences } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -51,17 +48,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, unchanged: true });
   }
 
-  const sb = supabaseAdmin();
-  let embedding: number[] | null = null;
+  const cloud = cloudStorage();
+  if (!cloud) return NextResponse.json({ error: 'Cloudflare D1 is required.' }, { status: 503 });
   let insights = profile.insights ?? null;
   let preferences: Preferences = (profile.preferences as Preferences) ?? {};
 
   try {
-    const [vec, ins] = await Promise.all([
-      embed(resumeText, 'embed', profile.id),
+    const [, ins] = await Promise.all([
+      null,
       extractResumeInsights(resumeText, profile.id).catch(() => null),
     ]);
-    embedding = vec;
     if (ins) insights = ins;
   } catch (e) {
     return NextResponse.json(
@@ -73,28 +69,6 @@ export async function POST(req: NextRequest) {
   insights = stripSearchProfile(insights);
   preferences = preferencesFromResumeInsights(preferences, insights);
 
-  const cleared = await clearMatchesForResumeChange(sb, profile.id);
-
-  const { error } = await sb
-    .from('profiles')
-    .update({
-      resume_text: resumeText,
-      resume_embedding: embedding,
-      insights,
-      preferences,
-    })
-    .eq('id', profile.id);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({
-    ok: true,
-    cleared_matches: cleared,
-    message:
-      cleared > 0
-        ? 'Resume saved. Previous matches were cleared so the next scan can re-score.'
-        : 'Resume saved to your Hyred profile.',
-  });
+  await updateD1Profile(cloud.DB, profile, {resume_text: resumeText, insights, preferences});
+  return NextResponse.json({ok: true, message: 'Resume saved to your Hyred profile.'});
 }

@@ -1,5 +1,4 @@
 import { getCurrentProfile } from '@/lib/current-user';
-import { supabaseAdmin } from '@/lib/supabase/server';
 import { OnboardingForm } from './OnboardingForm';
 import { PageHeader } from '../_components/PageHeader';
 import type { ResumeInsights } from '@/lib/types';
@@ -13,24 +12,15 @@ export default async function OnboardingPage() {
   let hasOriginalResume = false;
   let originalFilename: string | null = null;
   if (profile) {
-    const { data } = await supabaseAdmin()
-      .from('profiles')
-      .select('resume_original_path, resume_original_filename')
-      .eq('id', profile.id)
-      .maybeSingle();
-    const row = data as {
-      resume_original_path?: string | null;
-      resume_original_filename?: string | null;
-    } | null;
-    hasOriginalResume = !!row?.resume_original_path;
-    originalFilename = row?.resume_original_filename ?? null;
+    hasOriginalResume = !!profile.resume_original_path;
+    originalFilename = profile.resume_original_filename ?? null;
   }
 
   return (
     <div>
       <PageHeader
         title="Your profile"
-        description="Upload your resume — we'll embed it once and use it to score every job. Update any time and we re-index automatically."
+        description="Upload or update the resume you want to check, improve and use for cover letters."
       />
       <OnboardingForm
         initial={{
