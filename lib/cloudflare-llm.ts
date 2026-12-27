@@ -237,14 +237,14 @@ export async function cloudflareChat(system: string, user: string, temperature: 
   operation: string, maxTokens = 4096, timeoutMs = 12000, profileId?: string): Promise<string> {
   await checkRate('global', 600);
   if (profileId) await checkRate('user:' + profileId, 120);
-  const deadline = Date.now() + timeoutMs * 2.5;
+  const deadline = Date.now() + timeoutMs * 4.5;
   const excluded: string[] = [];
   let attempts = 0;
   // Reserve time for the paid fallback. Rotate within each task's preferred providers.
-  const freeDeadline = Date.now() + timeoutMs * 1.5;
+  const freeDeadline = Date.now() + timeoutMs * 3.5;
   for (const providers of taskRoutes(operation)) {
     let stageAttempts = 0;
-    while (stageAttempts < 2 && attempts < 6 && Date.now() < freeDeadline) {
+    while (stageAttempts < (providers.length === 1 && providers[0] === 'nvidia' ? 1 : 2) && attempts < 6 && Date.now() < freeDeadline) {
       const row = await acquire(providers, excluded, Date.now());
       if (!row) break;
       excluded.push(row.id);
@@ -253,9 +253,10 @@ export async function cloudflareChat(system: string, user: string, temperature: 
       const start = Date.now();
       let status = 503, tokens = 0, cooldown = 0, content: string | undefined;
       try {
-        const slow = ['cloudflare','cohere','freemodel','bazaarlink','nara'].includes(row.provider);
+        const attemptLimit = row.provider === 'nvidia' ? 32000 : row.provider === 'agnes' ? 12000 :
+          ['cloudflare','cohere','freemodel','bazaarlink','nara'].includes(row.provider) ? 6000 : 4500;
         const result = await requestModel(row.provider, await decrypt(row.encrypted_key), row.model, system, user,
-          temperature, json, maxTokens, Math.max(1, Math.min(slow ? 6000 : 4500, freeDeadline - Date.now())));
+          temperature, json, maxTokens, Math.max(1, Math.min(attemptLimit, freeDeadline - Date.now())));
         status = result.status;
         if ('content' in result) { content = result.content; tokens = result.tokens; }
         else if (status === 429 || status >= 500) cooldown = Date.now() + result.retry * 1000;
@@ -263,6 +264,7 @@ export async function cloudflareChat(system: string, user: string, temperature: 
       } catch { cooldown = Date.now() + 30000; }
       await record(row.id, row.provider, operation, status === 200 ? 'success' : String(status), tokens, Date.now() - start, cooldown);
       if (content) return content;
+      if (row.provider === 'agnes' && Date.now() - start > 4000) break;
     }
   }
   // OpenRouter is the final paid option. The price ceiling is in USD per million tokens.
