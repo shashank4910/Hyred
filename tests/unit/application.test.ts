@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import { applicationInput, groundedEdits } from '../../lib/application';
 import { DatabaseSync } from 'node:sqlite';
 import {readFileSync} from 'node:fs';
+import {composeLetter} from '../../lib/letter-evidence';
+
+test('letter uses selected resume facts, rejects unsupported claims and placeholder names',()=>{
+  const input={resume:'Alex Example\n- Built SQL dashboards for 20 teams.',jobTitle:'Analyst at Example',jobCompany:null,jobDescription:'SQL, Tableau',candidateName:null};
+  const text=composeLetter(input,{lines:[1,1,2,'scaled globally'],skills:['SQL','Tableau','global expansion'],name:'the candidate'});
+  assert.match(text,/Built SQL dashboards for 20 teams/);
+  assert.doesNotMatch(text,/Tableau|global|the candidate/i);
+  assert.equal(text.split('20 teams').length,2);
+  assert.ok(composeLetter(input,{lines:[1],name:'Alex Example'}).endsWith('Alex Example'));
+  assert.throws(()=>composeLetter(input,{lines:[0,500]}));
+});
 
 const original='- Responsible for building SQL reports for 20 teams.';
 const replacement='- Built SQL reports for 20 teams.';
