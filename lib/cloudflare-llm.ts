@@ -291,36 +291,36 @@ export async function cloudflareEmbed(input: string, operation: string, profileI
   const excluded: string[] = [];
   const deadline = Date.now() + 24000;
   let attempts = 0;
-  for (const provider of ['openrouter', 'openai'] as const) {
+  for (const provider of ['openrouter'] as const) {
     while (attempts < 4 && Date.now() < deadline) {
-      const row = await acquire(provider, excluded, Date.now());
+      const row = await acquire(provider, excluded, Date.now(), true);
       if (!row) break;
       excluded.push(row.id);
-      // Imported OpenRouter free chat keys must not trigger paid embeddings.
-      if (provider === 'openrouter' && row.model === 'openrouter/free') continue;
+      // Chat model selection does not change the embedding model. No free
+      // provider in the pool produces the same 1536-dimensional vector space.
       attempts++;
       const start = Date.now();
       let vector: number[] | undefined, tokens = 0, status = 503, cooldown = 0;
       try {
-        const result = await requestEmbedding(provider, await decrypt(row.encrypted_key), input, deadline);
+        const result = await requestEmbedding(await decrypt(row.encrypted_key), input, deadline);
         status = result.status;
         vector = result.vector;
         tokens = result.tokens;
         if (status === 429 || status >= 500) cooldown = Date.now() + result.retry * 1000;
         else if (status === 401 || status === 403) cooldown = Date.now() + 3600000;
       } catch { cooldown = Date.now() + 30000; }
-      await record(row.id, provider, operation, status === 200 ? 'success' : String(status), tokens, Date.now() - start, cooldown);
+      await record(row.id, provider, operation + ':paid', status === 200 ? 'success' : String(status), tokens, Date.now() - start, cooldown);
       if (vector) return vector;
       if (provider === 'openrouter' && attempts >= 3) break;
     }
     const exists = await db().prepare('SELECT id FROM llm_pool_keys WHERE provider=? LIMIT 1').bind(provider).first();
-    const key = provider === 'openrouter' ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY;
+    const key = process.env.OPENROUTER_API_KEY;
     if (!exists && key && attempts < 4 && Date.now() < deadline) {
       attempts++;
       const start = Date.now();
       try {
-        const result = await requestEmbedding(provider, key, input, deadline);
-        await record('env:' + provider, provider, operation, result.status === 200 ? 'success' : String(result.status),
+        const result = await requestEmbedding(key, input, deadline);
+        await record('env:' + provider, provider, operation + ':paid', result.status === 200 ? 'success' : String(result.status),
           result.tokens, Date.now() - start, 0);
         if (result.vector) return result.vector;
       } catch { /* Continue to the next provider. */ }
@@ -329,10 +329,10 @@ export async function cloudflareEmbed(input: string, operation: string, profileI
   throw new Error('Embedding providers are unavailable or no Hyred AI key is configured.');
 }
 
-async function requestEmbedding(provider: PoolProvider, key: string, input: string, deadline: number):
+async function requestEmbedding(key: string, input: string, deadline: number):
   Promise<{status: number; retry: number; tokens: number; vector?: number[]}> {
-  const url = provider === 'openrouter' ? 'https://openrouter.ai/api/v1/embeddings' : 'https://api.openai.com/v1/embeddings';
-  const model = provider === 'openrouter' ? 'openai/text-embedding-3-small' : 'text-embedding-3-small';
+  const url = 'https://openrouter.ai/api/v1/embeddings';
+  const model = 'openai/text-embedding-3-small';
   const response = await fetch(url, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(Math.max(1, Math.min(12000, deadline - Date.now()))),
     headers: {authorization:'Bearer ' + key, 'content-type':'application/json'},
