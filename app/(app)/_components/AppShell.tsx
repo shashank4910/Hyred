@@ -34,6 +34,7 @@ const NAV: {
   { href: '/onboarding', label: 'My Resume', short: 'Resume', icon: FileText },
   { href: '/apply-profile', label: 'Apply profile', short: 'Apply', icon: UserRound },
   { href: '/ats-checker', label: 'ATS Checker', short: 'ATS', icon: Search },
+  { href: '/resume-job-description-match', label: 'Job match', short: 'Match', icon: FileText },
   { href: '/settings', label: 'Settings', short: 'Settings', icon: Settings },
   { href: '/admin', label: 'Admin', short: 'Admin', icon: Shield, admin: true },
 ];

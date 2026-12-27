@@ -2,20 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUserFromRequest } from './lib/cloudflare-auth';
 import { cloudStorage } from './lib/cloudflare';
 
-/**
- * Supabase Auth session middleware.
- *  - Refreshes the auth session cookie on every request (required for SSR).
- *  - Redirects unauthenticated users to /login for app pages.
- *  - Returns 401 JSON for unauthenticated /api/* calls.
- *
- * Public (no session required):
- *   /login, /auth/* (OAuth callback), /api/extension/* (own Bearer auth),
- *   /api/ingest (cron uses INGEST_SECRET), Next internals + static assets.
- */
 const PUBLIC_PATHS = ['/login', '/auth', '/privacy', '/terms', '/contact', '/api/auth/signup', '/api/auth/signin', '/api/extension', '/api/ingest', '/api/ats-checker', '/free-tools', '/explore', '/sitemap.xml', '/robots.txt'];
 
 function isPublic(pathname: string): boolean {
-  return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'));
+  return pathname === '/' || pathname === '/resume-job-description-match' ||
+    PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'));
 }
 
 export async function middleware(req: NextRequest) {
@@ -30,13 +21,11 @@ export async function middleware(req: NextRequest) {
   }
 
   const response = NextResponse.next({ request: req });
-  const cloud = cloudStorage();
-  const user = cloud ? await getCurrentUserFromRequest(req) : null;
-
   if (isPublic(pathname)) {
     return response;
   }
 
+  const user = cloudStorage() ? await getCurrentUserFromRequest(req) : null;
   if (!user) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'unauthorized' }, { status: 401 });

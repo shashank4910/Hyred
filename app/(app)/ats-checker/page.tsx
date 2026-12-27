@@ -22,6 +22,7 @@ import type { AtsCheckResult } from '@/lib/ats-checker';
 import type { AtsReport } from '@/lib/ats-report';
 import { blobUrlToDataUrl, writeAtsFixSession } from '@/lib/ats-fix-session';
 import { AtsScanReport } from '@/app/_components/ats-report/AtsScanReport';
+import { MatchLink } from '@/app/_components/MatchLink';
 import { PageHeader } from '../_components/PageHeader';
 
 /* ------------------------------------------------------------------ */
@@ -925,6 +926,7 @@ export default function AtsCheckerPage() {
       {/* ── RESULTS VIEW ───────────────────────────────────────── */}
       {view === 'results' && result && (
         <div ref={resultRef}>
+          {studioResume && <MatchLink resume={studioResume} job={jobDescriptionText} />}
           <AtsScanReport
             result={result}
             report={serverReport}

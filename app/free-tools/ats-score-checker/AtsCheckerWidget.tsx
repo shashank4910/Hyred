@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ScanLoader } from '@/app/_components/ScanLoader';
 import type { AtsCheckResult } from '@/lib/ats-checker';
+import { MatchLink } from '@/app/_components/MatchLink';
 import type { AtsReport } from '@/lib/ats-report';
 import { ATS_SAMPLE_JD, ATS_SAMPLE_RESUME } from '@/lib/ats-checker-samples';
 import { isResumeFilename, RESUME_FILE_ACCEPT } from '@/lib/resume-upload';
@@ -122,6 +123,7 @@ export function AtsCheckerWidget() {
   if (result && resumeText) {
     return (
       <div className="rounded-2xl border bg-white p-4 shadow-xl sm:p-6">
+        <MatchLink resume={resumeText} job={jdText} />
         <AtsPublicReport
           result={result}
           resumeText={resumeText}
