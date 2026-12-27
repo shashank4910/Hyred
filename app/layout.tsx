@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { SpeedInsights } from '@vercel/speed-insights/next';
 import { AppToaster } from './_components/AppToaster';
 import './globals.css';
 
@@ -15,7 +14,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen bg-background text-on-surface font-sans antialiased">
         {children}
         <AppToaster />
-        <SpeedInsights />
       </body>
     </html>
   );

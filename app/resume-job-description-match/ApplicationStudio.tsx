@@ -38,7 +38,7 @@ export function ApplicationStudio({initial,signedIn}:{initial:string;signedIn:bo
         sessionStorage.removeItem(key);
         history.replaceState(null,'',location.pathname);
         if (draft?.until>Date.now()) {
-          setApp({...empty,resume:draft.resume,job:draft.job,title:draft.title});
+          setApp({...empty,source:draft.resume,resume:draft.resume,job:draft.job,title:draft.title});
           compare(draft.job.trim().length>=50 && draft.resume.trim().length>=50);
           setDirty(true);
         } else setError('The draft expired. Paste the resume and job again.');
