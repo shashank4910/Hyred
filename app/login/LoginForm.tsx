@@ -45,7 +45,7 @@ export function LoginForm({ next }: { next?: string }) {
   const [acceptedLegal, setAcceptedLegal] = useState(false);
 
   const safeNext = next && next.startsWith('/') ? next : '/';
-  const googleAuthEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true';
+  const googleAuthEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED !== 'false';
 
   function requireLegalConsent(): boolean {
     if (mode === 'signin') return true;
