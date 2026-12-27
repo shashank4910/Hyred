@@ -234,7 +234,7 @@ export function LlmKeysPanel() {
         <div className="p-4 rounded-lg bg-error-container text-on-error-container text-sm mb-4">
           <p className="font-medium">Failed to load LLM keys</p>
           <p className="text-xs mt-1">{error}</p>
-          <p className="text-xs mt-2 opacity-70">Hint: Run migration 0009_llm_keys.sql in the Supabase SQL editor.</p>
+          <p className="text-xs mt-2 opacity-70">Check the Cloudflare D1 migration and key encryption secret.</p>
         </div>
       )}
 
@@ -480,7 +480,7 @@ export function LlmKeysPanel() {
                   setNewDailyLimit(b?.defaultDailyLimit ?? 1_000_000);
                 }}
                 aria-label="LLM provider"
-                options={Object.entries(PROVIDER_LABELS).map(([value, label]) => ({
+                options={Object.entries(PROVIDER_LABELS).filter(([value]) => value === 'openrouter' || value === 'openai').map(([value, label]) => ({
                   value,
                   label: `${label} — ${PROVIDER_FREE_LIMITS[value] ?? ''}`,
                 }))}

@@ -28,6 +28,8 @@
  */
 
 import OpenAI from 'openai';
+import { cloudStorage } from './cloudflare';
+import { cloudflareChat, cloudflareEmbed } from './cloudflare-llm';
 import type { ResumeInsights } from './types';
 import { sanitizeJobDescriptionForAI } from './jd-fetcher';
 import { sanitizeResumePlainText } from './resume-plain-text';
@@ -372,6 +374,10 @@ export async function chat(
   maxTokens?: number,
   opts?: { timeoutMs?: number },
 ): Promise<string> {
+  if (cloudStorage()) {
+    return cloudflareChat(systemPrompt, userPrompt, temperature, jsonMode, operation,
+      maxTokens ?? 4096, opts?.timeoutMs ?? 12000, profileId);
+  }
   // Hard ceiling per HTTP attempt. Without it the OpenAI SDK waits up to 10
   // minutes per attempt (its own default) with retries on top — one hung
   // OpenRouter request used to eat an entire serverless function budget
@@ -562,6 +568,7 @@ export async function embed(
   operation = 'embed',
   profileId?: string,
 ): Promise<number[]> {
+  if (cloudStorage()) return cloudflareEmbed(text, operation, profileId);
   return withLlmChatSlot(async () => {
     const providers = await getOpenAIEmbedProviders();
     if (providers.length === 0) {
