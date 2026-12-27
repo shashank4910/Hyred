@@ -29,7 +29,8 @@ signup returns a temporary-unavailability message.
 ## Google sign-in
 
 Create a separate Google OAuth Web application client for Hyred. Register
-`https://www.hyred.in/auth/google/callback` as the exact redirect URI. Configure
+`https://www.hyred.in/auth/google/callback` and
+`https://hyred.in/auth/google/callback` as exact redirect URIs. Configure
 the Google consent screen for the intended audience and publish it when ready.
 Set the Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The login
 page shows the Google button when both are configured. Google verifies the
