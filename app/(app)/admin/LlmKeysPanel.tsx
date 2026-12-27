@@ -111,7 +111,11 @@ export function LlmKeysPanel() {
     }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    fetchData();
+    window.addEventListener('llm-keys-updated', fetchData);
+    return () => window.removeEventListener('llm-keys-updated', fetchData);
+  }, [fetchData]);
 
   async function addKey() {
     if (!newApiKey.trim()) { toast.error('API key is required'); return; }
@@ -480,9 +484,9 @@ export function LlmKeysPanel() {
                   setNewDailyLimit(b?.defaultDailyLimit ?? 1_000_000);
                 }}
                 aria-label="LLM provider"
-                options={Object.entries(PROVIDER_LABELS).filter(([value]) => value === 'openrouter' || value === 'openai').map(([value, label]) => ({
+                options={Object.keys(providers).map((value) => ({
                   value,
-                  label: `${label} — ${PROVIDER_FREE_LIMITS[value] ?? ''}`,
+                  label: `${PROVIDER_LABELS[value] ?? value} — ${value === 'openai' ? 'Paid fallback' : 'Free-tier routing'}`,
                 }))}
               />
             </div>
