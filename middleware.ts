@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerClient } from '@supabase/ssr';
+import { getCurrentUserFromRequest } from './lib/cloudflare-auth';
+import { cloudStorage } from './lib/cloudflare';
 
 /**
  * Supabase Auth session middleware.
@@ -28,31 +29,9 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  let response = NextResponse.next({ request: req });
-
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return req.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => req.cookies.set(name, value));
-          response = NextResponse.next({ request: req });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          );
-        },
-      },
-    },
-  );
-
-  // IMPORTANT: getUser() refreshes the session and must run for every request.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const response = NextResponse.next({ request: req });
+  const cloud = cloudStorage();
+  const user = cloud ? await getCurrentUserFromRequest(req) : null;
 
   if (isPublic(pathname)) {
     return response;

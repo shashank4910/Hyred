@@ -16,7 +16,6 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { dismissAllAppToasts } from '@/lib/toast-app';
-import { supabaseBrowser } from '@/lib/supabase/client';
 import { FloatingPillNav } from './FloatingPillNav';
 import {
   usePreviewFocusMode,
@@ -67,7 +66,7 @@ export function AppShell({
 
   async function logout() {
     dismissAllAppToasts();
-    await supabaseBrowser.auth.signOut();
+    await fetch('/api/auth/signout', { method: 'POST' });
     router.push('/login');
     router.refresh();
   }

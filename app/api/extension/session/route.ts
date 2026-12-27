@@ -11,8 +11,7 @@
  * If the user is not logged in, returns 401 and the extension falls back
  * to the APP_PASSWORD flow (/api/extension/auth).
  */
-import { NextRequest } from 'next/server';
-import { createServerSupabase } from '@/lib/supabase/server';
+import { getCurrentProfile, getCurrentUser } from '@/lib/current-user';
 import { signExtensionToken } from '@/lib/extension/auth';
 import { corsPreflight, corsResponse } from '@/lib/extension/cors';
 import { buildAutofillProfile } from '@/lib/extension/profile';
@@ -25,16 +24,11 @@ export async function OPTIONS() {
   return corsPreflight();
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
-    // Read the Supabase session from cookies
-    const supabase = await createServerSupabase();
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
 
-    if (userError || !user) {
+    if (!user) {
       return corsResponse(
         { ok: false, error: 'not_authenticated' },
         { status: 401 },
@@ -42,11 +36,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Get the user's profile
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id, email, full_name, resume_text, insights')
-      .eq('user_id', user.id)
-      .maybeSingle();
+    const profile = await getCurrentProfile();
 
     if (!profile) {
       return corsResponse(
@@ -59,12 +49,6 @@ export async function GET(req: NextRequest) {
     const token = await signExtensionToken(profile.id);
 
     // Build the autofill-shaped profile for the popup
-    const { data: apply } = await supabase
-      .from('apply_profiles')
-      .select('*')
-      .eq('profile_id', profile.id)
-      .maybeSingle();
-
     const autofillProfile = buildAutofillProfile(
       {
         email: profile.email,
@@ -72,7 +56,7 @@ export async function GET(req: NextRequest) {
         resume_text: profile.resume_text,
         insights: (profile.insights as ResumeInsights | null) ?? null,
       },
-      apply,
+      null,
     );
 
     return corsResponse({

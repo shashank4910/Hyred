@@ -1,19 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
 import { getCurrentProfile } from '@/lib/current-user';
 import { cloudStorage } from '@/lib/cloudflare';
 import { updateD1Profile } from '@/lib/d1-resumes';
-import { embed, extractResumeInsights } from '@/lib/gemini';
+import { extractResumeInsights } from '@/lib/gemini';
 import { parseResume } from '@/lib/resume';
 import {
   preferencesFromResumeInsights,
   stripSearchProfile,
-  clearMatchesForResumeChange,
 } from '@/lib/profile-insights';
 import {
   guessResumeMime,
   profileOriginalResumePath,
-  uploadResumeFile,
 } from '@/lib/resume-storage';
 import type { Preferences, ResumeInsights } from '@/lib/types';
 import { parseYearsExperience } from '@/lib/apply-profile';
@@ -132,14 +129,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
   }
 
-  const sb = supabaseAdmin();
   const existing = profile;
   const cloud = cloudStorage();
+  if (!cloud) return NextResponse.json({ error: 'Cloudflare D1 is required.' }, { status: 503 });
 
   const resumeChanged =
     !existing.resume_text ||
     existing.resume_text !== resumeText ||
-    (!cloud && !existing.resume_embedding);
+    false;
 
   let embedding: number[] | null = existing.resume_embedding ?? null;
   let insights = providedInsights ?? existing.insights ?? null;
@@ -153,7 +150,7 @@ export async function POST(req: NextRequest) {
           : extractResumeInsights(resumeText, profile.id).catch(() => null);
 
       const [vec, ins] = await Promise.all([
-        cloud ? null : embed(resumeText, 'embed', profile.id),
+        null,
         insightsPromise,
       ]);
       embedding = vec;
@@ -170,12 +167,6 @@ export async function POST(req: NextRequest) {
     insights = stripSearchProfile(insights);
     preferences = preferencesFromResumeInsights(preferences, insights);
 
-    const cleared = cloud ? 0 : await clearMatchesForResumeChange(sb, profile.id);
-    if (cleared > 0) {
-      console.log(
-        `[profile] Resume changed — cleared ${cleared} match(es) so the next scan can re-score.`,
-      );
-    }
   }
 
   // email stays bound to the auth identity; the form value is only a fallback
@@ -201,81 +192,23 @@ export async function POST(req: NextRequest) {
       profile.id,
       originalUpload.filename,
     );
-    const { error: uploadErr } = cloud?.RESUMES
-      ? await cloud.RESUMES.put(objectPath, originalUpload.buffer, {
-          httpMetadata: { contentType: originalUpload.mime },
-        }).then(() => ({ error: null }))
-      : await uploadResumeFile(
-      sb,
-      objectPath,
-      originalUpload.buffer,
-      originalUpload.mime,
-    );
-    if (uploadErr) {
-      if (cloud) return NextResponse.json({ error: 'Could not store the original file.' }, { status: 502 });
-      console.warn('[profile] original resume upload failed:', uploadErr.message);
-    } else {
+    if (!cloud.RESUMES) return NextResponse.json({ error: 'Cloudflare R2 is required.' }, { status: 503 });
+    try {
+      await cloud.RESUMES.put(objectPath, originalUpload.buffer, { httpMetadata: { contentType: originalUpload.mime } });
       updatePayload.resume_original_path = objectPath;
       updatePayload.resume_original_filename = originalUpload.filename;
       updatePayload.resume_original_mime = originalUpload.mime;
       originalSaved = true;
+    } catch {
+      return NextResponse.json({ error: 'Could not store the original file.' }, { status: 502 });
     }
   }
 
-  if (cloud) {
-    const saved = await updateD1Profile(cloud.DB, profile, updatePayload);
-    return NextResponse.json({ ok: true, profile: saved, resume_chars: resumeText.length,
-      resume_changed: resumeChanged, original_file_saved: originalSaved });
-  }
-  let { data, error } = await sb
-    .from('profiles')
-    .update(updatePayload)
-    .eq('id', profile.id)
-    .select('id, email, insights')
-    .single();
-
-  if (error) {
-    // Migration 0020 not applied yet — retry without original-file columns.
-    if (originalSaved && /resume_original_/i.test(error.message)) {
-      delete updatePayload.resume_original_path;
-      delete updatePayload.resume_original_filename;
-      delete updatePayload.resume_original_mime;
-      const retry = await sb
-        .from('profiles')
-        .update(updatePayload)
-        .eq('id', profile.id)
-        .select('id, email, insights')
-        .single();
-      if (retry.error) {
-        return NextResponse.json({ error: retry.error.message }, { status: 500 });
-      }
-      console.warn(
-        '[profile] Saved resume text but could not store original-file columns — run migration 0020.',
-      );
-      data = retry.data;
-      error = null;
-      originalSaved = false;
-    } else {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-  }
-
-  if (resumeChanged) {
-    try {
-      const { extractAndSaveStructuredProfile } = await import(
-        '@/lib/structured-profile-service'
-      );
-      await extractAndSaveStructuredProfile(sb, profile.id, resumeText);
-    } catch (e) {
-      console.warn('[profile] structured extract failed:', (e as Error).message);
-    }
-  }
-
+  const saved = await updateD1Profile(cloud.DB, profile, updatePayload);
   return NextResponse.json({
-    ok: true,
-    profile: data,
-    reembedded: resumeChanged,
+    ok: true, profile: saved,
     resume_chars: resumeText.length,
+    resume_changed: resumeChanged,
     original_file_saved: originalSaved,
   });
 }
@@ -348,21 +281,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   const cloud = cloudStorage();
-  if (cloud) {
-    const saved = await updateD1Profile(cloud.DB, profile, updatePayload);
-    return NextResponse.json({ ok: true, profile: saved });
-  }
-  const sb = supabaseAdmin();
-  const { data, error } = await sb
-    .from('profiles')
-    .update(updatePayload)
-    .eq('id', profile.id)
-    .select('id, insights, preferences')
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ ok: true, profile: data });
+  if (!cloud) return NextResponse.json({ error: 'Cloudflare D1 is required.' }, { status: 503 });
+  const saved = await updateD1Profile(cloud.DB, profile, updatePayload);
+  return NextResponse.json({ ok: true, profile: saved });
 }

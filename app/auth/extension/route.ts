@@ -17,7 +17,7 @@
  *
  * If not authenticated: shows a "Please log in" message with a link.
  */
-import { createServerSupabase } from '@/lib/supabase/server';
+import { getCurrentProfile, getCurrentUser } from '@/lib/current-user';
 import { signExtensionToken } from '@/lib/extension/auth';
 
 export const runtime = 'nodejs';
@@ -27,14 +27,9 @@ export async function GET() {
   let html: string;
 
   try {
-    // Try to get Supabase session from cookies first
-    const supabase = await createServerSupabase();
-    let {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
 
-    if (userError || !user) {
+    if (!user) {
       // Not logged in — show login prompt
       html = `<!DOCTYPE html>
 <html lang="en">
@@ -74,11 +69,7 @@ export async function GET() {
 </html>`;
     } else {
       // Authenticated — get profile and sign JWT
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('user_id', user.id)
-        .maybeSingle();
+      const profile = await getCurrentProfile();
 
       if (!profile) {
         html = `<!DOCTYPE html>
