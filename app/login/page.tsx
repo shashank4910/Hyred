@@ -1,13 +1,16 @@
 import { LoginForm } from './LoginForm';
 import { ToastCleanupOnLogin } from './ToastCleanupOnLogin';
 import { LegalFooterLinks } from '@/app/_components/LegalFooterLinks';
+import { googleConfigured } from '@/lib/auth-navigation';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Sign in' };
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   const sp = await searchParams;
   return (
@@ -23,7 +26,7 @@ export default async function LoginPage({
             AI Career Engine — match smarter, apply faster.
           </p>
         </div>
-        <LoginForm next={sp.next} />
+        <LoginForm next={sp.next} googleAuthEnabled={googleConfigured()} authError={sp.error} />
         <div className="text-center">
           <LegalFooterLinks />
         </div>

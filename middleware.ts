@@ -12,7 +12,7 @@ import { cloudStorage } from './lib/cloudflare';
  *   /login, /auth/* (OAuth callback), /api/extension/* (own Bearer auth),
  *   /api/ingest (cron uses INGEST_SECRET), Next internals + static assets.
  */
-const PUBLIC_PATHS = ['/login', '/auth', '/privacy', '/terms', '/contact', '/api/auth/signup', '/api/auth/signin', '/api/extension', '/api/ingest', '/api/ats-checker', '/free-tools', '/explore', '/sitemap.xml', '/robots.txt'];
+const PUBLIC_PATHS = ['/login', '/auth', '/privacy', '/terms', '/contact', '/api/auth/signup', '/api/auth/signin', '/api/auth/verify-email', '/api/extension', '/api/ingest', '/api/ats-checker', '/free-tools', '/explore', '/sitemap.xml', '/robots.txt'];
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'));

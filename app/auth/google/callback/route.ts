@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { authDb, createSession, setSessionCookie, upsertGoogleUser } from '@/lib/cloudflare-auth';
+import { authDb, createSession, findAuthUserByGoogleSub, setSessionCookie, upsertGoogleUser } from '@/lib/cloudflare-auth';
 import { d1Profile } from '@/lib/d1-resumes';
+import { GOOGLE_STATE_COOKIE, safeAuthNext } from '@/lib/auth-navigation';
 
 export const runtime = 'nodejs';
 
@@ -14,14 +15,17 @@ function encodeHash(value: string) {
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
-  const fail = (reason: string) => NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(reason)}`, req.url));
+  const fail = (reason: string) => {
+    const response = NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(reason)}`, req.url));
+    response.cookies.set(GOOGLE_STATE_COOKIE, '', { path: '/auth/google', maxAge: 0, secure: true, httpOnly: true, sameSite: 'lax' });
+    return response;
+  };
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
-  if (!code || !state) return fail('google_auth_failed');
+  if (!code || !state || req.cookies.get(GOOGLE_STATE_COOKIE)?.value !== state) return fail('google_auth_failed');
   const db = authDb();
-  const stateRow = await db.prepare('SELECT next_path FROM auth_oauth_states WHERE state_hash=? AND expires_at>?')
-    .bind(await encodeHash(state), new Date().toISOString()).first<{ next_path: string }>();
-  await db.prepare('DELETE FROM auth_oauth_states WHERE state_hash=?').bind(await encodeHash(state)).run();
+  const stateRow = await db.prepare('DELETE FROM auth_oauth_states WHERE state_hash=? AND expires_at>? RETURNING next_path,accepted_legal')
+    .bind(await encodeHash(state), new Date().toISOString()).first<{ next_path: string; accepted_legal: number }>();
   if (!stateRow) return fail('google_state_expired');
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -39,9 +43,15 @@ export async function GET(req: NextRequest) {
   if (!userResponse.ok) return fail('google_user_failed');
   const googleUser = (await userResponse.json()) as { sub?: string; email?: string; email_verified?: boolean; name?: string };
   if (!googleUser.sub || !googleUser.email || !googleUser.email_verified) return fail('google_email_unverified');
-  const user = await upsertGoogleUser(db, googleUser.sub, googleUser.email, googleUser.name ?? null);
-  await d1Profile(db, user.id, user.email);
-  const response = NextResponse.redirect(new URL(stateRow.next_path || '/', req.url));
-  setSessionCookie(response, await createSession(db, user.id));
-  return response;
+  if (!await findAuthUserByGoogleSub(db, googleUser.sub) && stateRow.accepted_legal !== 1) return fail('google_signup_required');
+  try {
+    const user = await upsertGoogleUser(db, googleUser.sub, googleUser.email, googleUser.name ?? null);
+    await d1Profile(db, user.id, user.email);
+    const response = NextResponse.redirect(new URL(safeAuthNext(stateRow.next_path), req.url));
+    setSessionCookie(response, await createSession(db, user.id));
+    response.cookies.set(GOOGLE_STATE_COOKIE, '', { path: '/auth/google', maxAge: 0, secure: true, httpOnly: true, sameSite: 'lax' });
+    return response;
+  } catch {
+    return fail('google_account_conflict');
+  }
 }

@@ -1,62 +1,51 @@
-# Cloudflare-only authentication setup
+# Hyred Cloudflare authentication
 
-Hyred authentication runs on the Cloudflare Worker and D1. There is no external
-authentication database in this flow.
+The Worker uses D1 for accounts, sessions, OAuth state and email challenges. Apply
+`cloudflare/migrations/0003_email_verification.sql` before deploying this version.
+Keep the previous Worker version available for rollback.
 
-## Runtime pieces
+## Email and password signup
 
-- Cloudflare Worker: `hyred-resume`
-- D1 database: `hyred-resume`
-- R2 bucket: `hyred-resumes`
-- Password users: `auth_users` in D1
-- Login sessions: `auth_sessions` in D1, stored in the `hyred_session` cookie
-- Google login state: `auth_oauth_states` in D1
+Signup sends a six-digit code through Resend. The code expires after ten minutes,
+has five attempts and is stored as a keyed hash. A password is hashed before it
+is stored. No session is created until the code is verified. Resends are rate
+limited. Existing password accounts can continue to sign in.
 
-The D1 migration is `cloudflare/migrations/0002_auth.sql`.
-
-## Gmail login
-
-Create a Google OAuth **Web application** client and register this exact callback
-for the live Worker:
-
-`https://www.hyred.in/auth/google/callback`
-
-Until the branded domain's DNS cutover is complete, the temporary callback is:
-
-`https://hyred-resume.seedhibaat.workers.dev/auth/google/callback`
-
-Set these as Cloudflare Worker secrets:
+Verify the sending domain in Resend and configure these Worker secrets:
 
 ```text
-GOOGLE_CLIENT_ID
-GOOGLE_CLIENT_SECRET
+RESEND_API_KEY
+AUTH_FROM_EMAIL
+AUTH_CODE_SECRET
 ```
 
-Then set `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` for the Cloudflare build and
-deploy again. The callback accepts only a verified Google email, creates or
-updates the D1 user and profile, and issues the Cloudflare session cookie.
+Use a sending-only Resend API key, a sender on the verified domain such as
+`Hyred <login@auth.hyred.in>`, and a random secret of at least 32 characters for
+`AUTH_CODE_SECRET`. Add the DNS records supplied by Resend without replacing
+existing mail records. Use `npx wrangler secret put NAME` to enter each value
+securely. Do not commit credentials. If delivery is unconfigured, new email
+signup returns a temporary-unavailability message.
 
-## Branded domain cutover
+## Google sign-in
 
-Cloudflare has the `hyred.in` zone and both `hyred.in` and `www.hyred.in` are
-attached to the `hyred-resume` Worker. At the moment the public nameservers are
-still Vercel's:
+Create a separate Google OAuth Web application client for Hyred. Register
+`https://www.hyred.in/auth/google/callback` as the exact redirect URI. Configure
+the Google consent screen for the intended audience and publish it when ready.
+Set the Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The login
+page shows the Google button when both are configured. Google verifies the
+email, and a browser-bound, single-use state protects the callback. New Google
+users must start from Sign up and accept the legal terms. Existing password
+accounts are not automatically linked to Google identities.
 
-```text
-ns1.vercel-dns.com
-ns2.vercel-dns.com
-```
+## Deployment and verification
 
-Change the nameservers at the domain registrar to the two nameservers shown in
-the Cloudflare zone. Public DNS must show those nameservers before the branded
-URL can be verified.
+1. Run `npx wrangler d1 migrations apply DB --remote` and configure secrets.
+2. Run `npm run cf:build`, then deploy the Worker with `npx wrangler deploy`.
+3. On the live domain, create a new account using a real mailbox you control.
+   Check delivery, enter the code, complete onboarding, sign out and sign in.
+4. Test an incorrect code, expiration and resend. Check Google consent and
+   return to the app with a Google account you control.
+5. Verify the resulting profile and resume generation with the real service.
 
-## Verification checklist
-
-1. `https://www.hyred.in/login` renders the Hyred login page.
-2. `GET /api/auth/signup` and `POST /api/auth/signin` use D1, not an external
-   auth provider.
-3. The Google button redirects to `accounts.google.com` and returns through the
-   Worker callback.
-4. A successful Google login lands on `/` or `/onboarding` with a D1 session.
-5. Worker runtime secrets contain no old external-auth credentials.
+These live checks require configured providers and access to the test mailbox.
+Local tests with a simulated mail provider do not establish actual delivery.

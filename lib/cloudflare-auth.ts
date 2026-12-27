@@ -142,7 +142,7 @@ export async function upsertGoogleUser(
   fullName: string | null,
 ) {
   const normalizedEmail = email.trim().toLowerCase();
-  const existing = await findAuthUserByGoogleSub(db, googleSub) ?? await findAuthUserByEmail(db, normalizedEmail);
+  const existing = await findAuthUserByGoogleSub(db, googleSub);
   const now = new Date().toISOString();
   if (existing) {
     await db.prepare(
@@ -150,6 +150,10 @@ export async function upsertGoogleUser(
     ).bind(googleSub, normalizedEmail, fullName ?? existing.full_name, now, existing.id).run();
     return { id: existing.id, email: normalizedEmail, full_name: fullName ?? existing.full_name, email_verified: true } satisfies AuthUser;
   }
+  // Never silently attach a Google identity to an existing password account.
+  if (await findAuthUserByEmail(db, normalizedEmail)) throw new Error('account_exists');
+  const profile = await db.prepare('SELECT id FROM profiles WHERE email=? COLLATE NOCASE').bind(normalizedEmail).first<{ id: string }>();
+  if (profile) throw new Error('account_exists');
   const id = crypto.randomUUID();
   await db.prepare(
     'INSERT INTO auth_users(id,email,google_sub,full_name,email_verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',

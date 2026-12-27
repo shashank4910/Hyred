@@ -7,6 +7,7 @@ export interface Statement {
 }
 export interface ResumeDatabase {
   prepare(sql: string): Statement;
+  batch(statements: Statement[]): Promise<unknown[]>;
 }
 interface Bindings {
   DB: ResumeDatabase;

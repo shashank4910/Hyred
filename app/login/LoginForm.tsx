@@ -33,19 +33,20 @@ function friendlyAuthError(e: unknown): string {
     : msg;
 }
 
-export function LoginForm({ next }: { next?: string }) {
+export function LoginForm({ next, googleAuthEnabled, authError }: { next?: string; googleAuthEnabled: boolean; authError?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(authError === 'google_signup_required' ? 'To create an account with Google, select Sign up and accept the terms first.' : authError === 'google_account_conflict' ? 'This email already has an account. Sign in with your existing method or contact support.' : authError ? 'Google sign-in could not be completed. Please try again.' : null);
   const [info, setInfo] = useState<string | null>(null);
   const [acceptedLegal, setAcceptedLegal] = useState(false);
+  const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [code, setCode] = useState('');
 
-  const safeNext = next && next.startsWith('/') ? next : '/';
-  const googleAuthEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true';
+  const safeNext = next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/';
 
   function requireLegalConsent(): boolean {
     if (mode === 'signin') return true;
@@ -64,13 +65,18 @@ export function LoginForm({ next }: { next?: string }) {
         setLoading(false);
         return;
       }
-      const response = await fetch(`/api/auth/${mode}`, {
+      const response = await fetch(`/api/auth/${challengeId ? 'verify-email' : mode}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(challengeId ? { challengeId, code } : { email, password, acceptedLegal }),
       });
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as { error?: string; challengeId?: string };
       if (!response.ok) throw new Error(payload.error ?? 'Authentication failed.');
+      if (mode === 'signup' && !challengeId && payload.challengeId) {
+        setChallengeId(payload.challengeId);
+        setInfo('Check your email for the six-digit verification code.');
+        return;
+      }
       router.push(safeNext);
       router.refresh();
     } catch (e) {
@@ -84,12 +90,28 @@ export function LoginForm({ next }: { next?: string }) {
     if (!requireLegalConsent()) return;
     setGoogleLoading(true);
     setError(null);
-    window.location.assign(`/auth/google?next=${encodeURIComponent(safeNext)}`);
+    window.location.assign(`/auth/google?next=${encodeURIComponent(safeNext)}&legal=${mode === 'signup' && acceptedLegal ? '1' : '0'}`);
+  }
+
+  async function resendCode() {
+    setLoading(true);
+    setError(null);
+    setInfo(null);
+    try {
+      const response = await fetch('/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password, acceptedLegal }) });
+      const payload = await response.json() as { error?: string; challengeId?: string };
+      if (!response.ok || !payload.challengeId) throw new Error(payload.error ?? 'Could not resend code.');
+      setChallengeId(payload.challengeId);
+      setCode('');
+      setInfo('A new code was sent to your email.');
+    } catch (e) { setError(friendlyAuthError(e)); }
+    finally { setLoading(false); }
   }
 
   return (
     <div className="card space-y-4">
-      {googleAuthEnabled && (
+      {googleAuthEnabled && !challengeId && (
         <>
           <button
             type="button"
@@ -114,6 +136,13 @@ export function LoginForm({ next }: { next?: string }) {
       )}
 
       <form onSubmit={submit} className="space-y-3">
+        {challengeId ? (
+          <div className="space-y-2">
+            <p className="text-sm">Verify {email}</p>
+            <input className="input" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
+              required placeholder="Six-digit code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
+          </div>
+        ) : <>
         <div className="relative">
           <Mail className="absolute left-3 top-2.5 h-4 w-4 text-text-muted" />
           <input
@@ -131,7 +160,8 @@ export function LoginForm({ next }: { next?: string }) {
           <input
             type="password"
             required
-            minLength={6}
+            minLength={mode === 'signup' ? 8 : 1}
+            maxLength={128}
             autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
             placeholder="Password"
             className="input pl-9"
@@ -139,9 +169,10 @@ export function LoginForm({ next }: { next?: string }) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
+        </>}
         {error && <p className="text-xs text-error">{error}</p>}
         {info && <p className="text-xs text-emerald-600">{info}</p>}
-        {mode === 'signup' && (
+        {mode === 'signup' && !challengeId && (
           <SignUpLegalConsent checked={acceptedLegal} onChange={setAcceptedLegal} />
         )}
         <button
@@ -151,13 +182,18 @@ export function LoginForm({ next }: { next?: string }) {
         >
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
-          ) : mode === 'signin' ? (
+          ) : challengeId ? 'Verify email' : mode === 'signin' ? (
             'Sign in'
           ) : (
             'Create account'
           )}
         </button>
       </form>
+
+      {challengeId && <div className="flex justify-between text-xs text-primary">
+        <button type="button" disabled={loading} onClick={resendCode}>Resend code</button>
+        <button type="button" onClick={() => { setChallengeId(null); setCode(''); setInfo(null); setError(null); }}>Edit email</button>
+      </div>}
 
       <p className="text-center text-xs text-on-surface-variant">
         {mode === 'signin' ? "Don't have an account?" : 'Already have an account?'}{' '}
@@ -168,6 +204,8 @@ export function LoginForm({ next }: { next?: string }) {
             setError(null);
             setInfo(null);
             setAcceptedLegal(false);
+            setChallengeId(null);
+            setCode('');
           }}
           className="text-primary font-medium hover:underline"
         >
