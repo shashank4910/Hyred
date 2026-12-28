@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Check, FileSearch, LoaderCircle } from 'lucide-react';
 import type {AtsCheckResult} from '@/lib/ats-checker';
 import styles from './scan.module.css';
@@ -37,10 +37,11 @@ export function ScanProgress({filename,review}:{filename?:string;review:Review|n
       <div className="flex min-w-0 flex-col justify-center p-6 sm:p-9">
         <p className="mb-1 truncate text-xs font-semibold text-[#22705b]">{filename||'Pasted resume'}</p>
         <h2 className="text-2xl font-bold tracking-tight text-slate-950">{review?'What the scanner found':'Reading your resume'}</h2>
+        {review && <p className="mt-1 text-xs text-slate-500">Reviewing the extracted text and scan findings.</p>}
         <div role="status" className="sr-only">{review?rows[step].join('. '):'Waiting for your scan results'}</div>
         {review ? <>
           <ol className="my-5 space-y-4">
-            {rows.map(([label,detail],i)=><li key={label} className="flex items-center gap-3">
+            {rows.map(([label,detail],i)=><li key={label} className={`${styles.row} flex items-center gap-3`} style={{'--row-delay':`${i*70}ms`} as CSSProperties}>
               <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold '+(step>=i?'bg-[#cdffbf] text-[#103928]':'bg-slate-100 text-slate-500')}>
                 {step>i?<Check size={16}/>:step===i?<LoaderCircle className="motion-safe:animate-spin" size={16}/>:i+1}
               </span>
@@ -49,7 +50,7 @@ export function ScanProgress({filename,review}:{filename?:string;review:Review|n
               </div>
             </li>)}
           </ol>
-          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={styles.progress} style={{animationDuration:review.duration+'ms',width:((step+1)*25)+'%'}}/></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Review progress" aria-valuenow={(step+1)*25} aria-valuemin={0} aria-valuemax={100}><div className={styles.progress} style={{width:((step+1)*25)+'%'}}/></div>
         </> : <p className="mt-5 flex items-center gap-2 text-sm text-slate-600"><LoaderCircle size={18} className="motion-safe:animate-spin"/>Waiting for the scan results…</p>}
       </div>
     </div>

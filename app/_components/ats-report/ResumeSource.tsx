@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileText, Minus, Plus, ScanText } from 'lucide-react';
+import motion from './report-motion.module.css';
 
 export type SourceFile = {url: string; kind: 'pdf' | 'docx' | 'image'};
 
@@ -23,11 +24,14 @@ async function bytes(url: string) {
 
 function SourcePages({file, text}: {file: SourceFile; text: string}) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [current,setCurrent] = useState(1);
   const [total,setTotal] = useState(0);
   const [zoom,setZoom] = useState(100);
   const [status,setStatus] = useState<'loading'|'ready'|'failed'>('loading');
+  const [hasPage,setHasPage] = useState(false);
+  const [renderedPage,setRenderedPage] = useState(1);
   const [pdf,setPdf] = useState<import('pdfjs-dist').PDFDocumentProxy | null>(null);
 
   useEffect(() => {
@@ -61,14 +65,26 @@ function SourcePages({file, text}: {file: SourceFile; text: string}) {
       const size=page.getViewport({scale:1});
       const scale=Math.min(2000/size.width,3000/size.height);
       const viewport=page.getViewport({scale});
-      pageCanvas.width=Math.ceil(viewport.width);
-      pageCanvas.height=Math.ceil(viewport.height);
-      render=page.render({canvas:pageCanvas,viewport});
+      // Render offscreen so changing pages does not collapse the preview or
+      // leave a partially painted page visible while PDF.js is working.
+      const buffer=document.createElement('canvas');
+      buffer.width=Math.ceil(viewport.width);
+      buffer.height=Math.ceil(viewport.height);
+      render=page.render({canvas:buffer,viewport});
       await render.promise;
-      if(!disposed) setStatus('ready');
+      if(!disposed) {
+        pageCanvas.width=buffer.width;
+        pageCanvas.height=buffer.height;
+        pageCanvas.getContext('2d')?.drawImage(buffer,0,0);
+        setRenderedPage(current);
+        setHasPage(true);
+        setStatus('ready');
+      }
     })().catch(()=>{if(!disposed)setStatus('failed');});
     return ()=>{disposed=true;render?.cancel();};
   },[pdf,current]);
+
+  useEffect(()=>{ if(scroller.current) scroller.current.scrollTop=0; },[current]);
 
   useEffect(()=>{
     if(file.kind!=='docx') return;
@@ -104,8 +120,8 @@ function SourcePages({file, text}: {file: SourceFile; text: string}) {
       </div>
     </div>
     {status==='loading'&&<div role="status" className="p-3 text-center text-sm">Opening your document…</div>}
-    {file.kind==='pdf' ? <div className="max-h-[62vh] overflow-auto bg-slate-100 p-2 sm:p-4">
-      <canvas ref={canvas} role="img" aria-label={'Uploaded PDF page '+current} className="block h-auto max-w-none bg-white shadow-md" style={{width:zoom+'%',display:status==='ready'?'block':'none'}}/>
+    {file.kind==='pdf' ? <div ref={scroller} className="max-h-[62vh] overflow-auto bg-slate-100 p-2 sm:p-4">
+      <canvas ref={canvas} role="img" aria-label={'Uploaded PDF page '+renderedPage} className="block h-auto max-w-none bg-white shadow-md" style={{width:zoom+'%',display:hasPage?'block':'none'}}/>
     </div> : <iframe ref={frame} className="block h-[65vh] w-full border-0" title="Word document preview"
       sandbox="allow-scripts" src="/static/ats-word.html" onLoad={async event=>{
         const target=event.currentTarget.contentWindow;
@@ -132,13 +148,13 @@ function Readout({text,selection}:{text:string;selection?:{quote:string}|null}) 
     const match=parent?.querySelector<HTMLElement>('mark');
     if(parent && match) {
       parent.scrollTop=Math.max(0,match.offsetTop-parent.clientHeight/3);
-      match.scrollIntoView({block:'center',inline:'nearest'});
+      match.scrollIntoView({block:'center',inline:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
     }
   },[selection]);
   const quote=selection?.quote.trim().replace(/^…|…$/g,'').trim();
   const re=quote?new RegExp(quote.split(/\s+/).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+'),'i'):null;
   const hit=re?.exec(text);
-  return <div ref={panel} className="relative max-h-[56vh] overflow-auto whitespace-pre-wrap break-words border-t bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
+  return <div ref={panel} className={`${motion.document} relative max-h-[56vh] overflow-auto whitespace-pre-wrap break-words border-t bg-slate-50 p-4 text-sm leading-relaxed text-slate-800`}>
     {hit?<>{text.slice(0,hit.index)}<mark data-active="yes" className="bg-amber-200">{hit[0]}</mark>{text.slice(hit.index+hit[0].length)}</>:<>{quote&&<p role="alert">Exact passage unavailable. Compare the text below.</p>}{text}</>}
   </div>;
 }
@@ -168,7 +184,7 @@ export function ResumeSource({file,text,filename,selection}:{
         : file?.kind==='docx' ? 'Rendered from your Word file. Fonts and page breaks may differ. Use PDF for an exact layout.'
         : 'Your uploaded PDF, unchanged. Select ATS text to check what the scanner read.'}
     </p>
-    {file && <div hidden={showText}><OriginalDocument file={file} text={text}/></div>}
+    {file && <div hidden={showText} className={motion.document}><OriginalDocument file={file} text={text}/></div>}
     {showText && <Readout text={text} selection={selection}/>}
   </section>;
 }

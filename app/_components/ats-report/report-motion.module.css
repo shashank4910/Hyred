@@ -1,0 +1,43 @@
+.reveal {
+  animation: reveal 420ms cubic-bezier(.2,.7,.2,1) both;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+
+.ring {
+  animation: draw 850ms cubic-bezier(.22,1,.36,1) both;
+}
+
+.navigation {
+  position: sticky;
+  top: .5rem;
+  z-index: 20;
+  backdrop-filter: blur(14px);
+}
+
+.navLink {
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+.document {
+  animation: documentIn 240ms ease-out both;
+}
+
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes draw {
+  from { stroke-dashoffset: var(--ring-length); }
+  to { stroke-dashoffset: var(--ring-offset); }
+}
+
+@keyframes documentIn {
+  from { opacity: .45; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .ring, .document { animation: none; }
+  .navLink { transition: none; }
+}
