@@ -95,3 +95,11 @@ test('small edits, formatting and unchanged drafts are distinct', () => {
   assert.deepEqual(minor.after, ['Team Lead']);
   assert.deepEqual(minor.before, ['Lead']);
 });
+
+test('job terms skip ordinary capitalized words and retain the actual tools', () => {
+  const match = checkAtsCompatibility('Used JMeter and Splunk', undefined,
+    'Required skills: JMeter, Splunk. Strong knowledge of Python.').jdMatch!;
+  assert.ok(match.matched.includes('jmeter'));
+  assert.ok(match.missing.includes('python'));
+  assert.ok(!match.missing.includes('required') && !match.missing.includes('strong'));
+});

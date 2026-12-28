@@ -5,6 +5,10 @@ const nextConfig = {
   outputFileTracingRoot: fileURLToPath(new URL('.', import.meta.url)),
   env: { HYRED_CF_BUILD: process.env.HYRED_CF_BUILD === '1' ? '1' : '0' },
   webpack(config) {
+    // Local builds stub the Cloudflare module. Keep those chunks out of Worker bundles.
+    if (config.cache && typeof config.cache === 'object' && config.cache.type === 'filesystem') {
+      config.cache.version = (config.cache.version || '') + (process.env.HYRED_CF_BUILD === '1' ? ':worker' : ':node');
+    }
     if (process.env.HYRED_CF_BUILD !== '1') {
       config.resolve.alias['@opennextjs/cloudflare'] = false;
     }

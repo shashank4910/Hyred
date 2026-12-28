@@ -28,6 +28,9 @@ export async function smoke(origin) {
   for (const init of [json({resume_text}),{method:'POST',body:form}]) {
     const res = await check('/api/ats-checker',200,init);
     const body = await res.json();
+    assert.equal(body.report?.overallScore, body.overallScore);
+    assert.ok(body.report?.categories.some(c=>c.checks.some(x=>x.id==='fact-parse' && x.label==='Text extraction')));
+    assert.ok(!('parseRatePercent' in body.report));
     assert.ok(body.report && body.resume_text.includes('Alex Example'));
   }
 }

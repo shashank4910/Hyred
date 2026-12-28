@@ -334,7 +334,11 @@ describe('evidence-grounded engine', () => {
     expect(byId(checks, 'semantic-skills')?.status).toBe('pass');
     expect(byId(checks, 'semantic-impact')?.status).toBe('fail');
     expect(byId(checks, 'fact-dates')?.status).toBe('pass');
-    expect(byId(checks, 'fact-contact')?.status).toBe('warn');
+    // Optional LinkedIn and location fields do not invalidate usable contact details.
+    expect(byId(checks, 'fact-contact')?.status).toBe('pass');
+    expect(byId(checks, 'fact-contact')?.foundItems?.filter(f=>f.ok).map(f=>f.label)).toEqual(
+      expect.arrayContaining(['Phone number','Email address']),
+    );
 
     // Every fail/warn on fact/semantic checks must have grounded evidence or failed foundItems
     for (const c of checks) {
