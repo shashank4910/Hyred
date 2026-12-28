@@ -21,10 +21,18 @@ export async function smoke(origin) {
   }
   for (const path of ['/api/profile','/api/ats-fix','/api/coverletter']) await check(path,401,json({}));
   await check('/api/profile/resume/original',401);
+  const activity = async () => {
+    const res = await check('/api/ats-checker/activity',200);
+    assert.match(res.headers.get('cache-control'), /no-store/);
+    return res.json();
+  };
+  const before = await activity();
   await check('/api/ats-checker',400,json({resume_text:'short'}));
   await check('/api/ats-checker',401,json({resume_text,engine:'hybrid'}));
   const form = new FormData();
   form.set('resume',new Blob([resume_text],{type:'text/plain'}),'example.txt');
+  await check('/api/ats-checker?purpose=import',200,{method:'POST',body:form});
+  assert.deepEqual(await activity(), before);
   for (const init of [json({resume_text}),{method:'POST',body:form}]) {
     const res = await check('/api/ats-checker',200,init);
     const body = await res.json();
@@ -33,5 +41,6 @@ export async function smoke(origin) {
     assert.ok(!('parseRatePercent' in body.report));
     assert.ok(body.report && body.resume_text.includes('Alex Example'));
   }
+  assert.deepEqual(await activity(), {active:0, today:before.today + 2});
 }
 if (process.argv[2]) await smoke(process.argv[2]);

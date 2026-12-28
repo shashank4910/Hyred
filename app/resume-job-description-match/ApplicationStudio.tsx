@@ -117,7 +117,7 @@ export function ApplicationStudio({initial,signedIn}:{initial:string;signedIn:bo
               const file=e.target.files?.[0];e.target.value='';if(!file)return;
               void perform('Reading resume',async()=>{
                 const form=new FormData();form.append('resume',file);form.append('engine','structural');
-                const data=await read(await fetch('/api/ats-checker',{method:'POST',body:form}));
+                const data=await read(await fetch('/api/ats-checker?purpose=import',{method:'POST',body:form}));
                 if(data.resume_text.length>30000)throw new Error('Please paste up to 30,000 characters.');
                 patch({resume:data.resume_text});
               });

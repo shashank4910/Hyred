@@ -63,6 +63,31 @@
 }
 .actions { justify-content: flex-start; gap: 8px 20px; flex-wrap: wrap; }
 .intro small { margin-top: 16px; color: var(--muted); font-size: 13px; }
+.activity {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.activity > div { display: flex; flex-direction: column-reverse; gap: 4px; }
+.activity > div + div {
+  border-left: 1px solid #ccd1c6;
+  padding-left: clamp(16px, 3vw, 28px);
+  margin-left: clamp(16px, 3vw, 28px);
+}
+.activity dt { font-size: 14px; color: var(--muted); }
+.activity dd {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 600 24px/1.1 ui-monospace, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.liveDot { width: 8px; height: 8px; border-radius: 50%; background: #0b966b; }
+.companies { background: white; }
+.companies > div { max-width: 1240px; margin-inline: auto; }
 .preview { container-type: inline-size; min-width: 0; }
 .canvas {
   position: relative;

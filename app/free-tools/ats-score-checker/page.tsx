@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
-import { LogoMarquee } from '@/app/_components/LogoMarquee';
 import { AtsCheckerWidget } from './AtsCheckerWidget';
 import styles from '../../home.module.css';
 
@@ -48,8 +47,7 @@ export default function AtsScoreCheckerLandingPage() {
               might read it. Add a job description to compare keywords.
             </p>
           </div>
-          <LogoMarquee />
-          <section id="tool" aria-label="Check your resume" className="mt-8">
+          <section id="tool" aria-label="Check your resume">
             <AtsCheckerWidget />
           </section>
           <section className="mx-auto mt-12 max-w-2xl">

@@ -9,8 +9,11 @@ export interface Statement {
 export interface ResumeDatabase {
   prepare(sql: string): Statement;
 }
+export interface BatchDatabase extends ResumeDatabase {
+  batch(statements: Statement[]): Promise<unknown[]>;
+}
 interface Bindings {
-  DB: ResumeDatabase;
+  DB: BatchDatabase;
   RESUMES?: {
     put(key: string, bytes: Uint8Array, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
     get(key: string): Promise<{ body: ReadableStream } | null>;
