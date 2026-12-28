@@ -57,4 +57,5 @@ data/
 
 # Stray nested projects (not part of the app, break **/*.ts build)
 performance-intelligence/
+/public/static/ats-viewer/
 portfolio/

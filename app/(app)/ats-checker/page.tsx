@@ -22,6 +22,7 @@ import type { AtsCheckResult } from '@/lib/ats-checker';
 import type { AtsReport } from '@/lib/ats-report';
 import { blobUrlToDataUrl, writeAtsFixSession } from '@/lib/ats-fix-session';
 import { takeScan } from '@/lib/ats-signin';
+import { sourceFromUpload, type SourceFile } from '@/app/_components/ats-report/ResumeSource';
 import { AtsScanReport } from '@/app/_components/ats-report/AtsScanReport';
 import { MatchLink } from '@/app/_components/MatchLink';
 import { PageHeader } from '../_components/PageHeader';
@@ -173,9 +174,10 @@ export default function AtsCheckerPage() {
   const [error, setError] = useState<string | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
   // Original uploaded file so Fix Studio can show the real CV, not a re-render.
-  const [originalFile, setOriginalFile] = useState<
-    { url: string; kind: 'pdf' | 'image' } | null
-  >(null);
+  const [originalFile, setOriginalFile] = useState<SourceFile | null>(null);
+  useEffect(() => () => {
+    if (originalFile?.url.startsWith('blob:')) URL.revokeObjectURL(originalFile.url);
+  }, [originalFile]);
   const [dragOver, setDragOver] = useState(false);
   const [copied, setCopied] = useState(false);
   const [openingFix, setOpeningFix] = useState(false);
@@ -292,6 +294,7 @@ export default function AtsCheckerPage() {
     setFilename(draft.filename || null);
     setResumeWordCount(draft.resume.trim().split(/\s+/).length);
     if (draft.pdf) setOriginalFile({url: draft.pdf, kind: 'pdf'});
+    if (draft.docx) setOriginalFile({url: draft.docx, kind: 'docx'});
     setRestored(true);
     if (draft.checked) void handleCheck(draft.resume, undefined, draft.job, draft.filename);
   }, [handleCheck]);
@@ -307,14 +310,7 @@ export default function AtsCheckerPage() {
     setResumeWordCount(500);
     setFilename(file.name);
     // Keep a viewable copy of the real document for the Original preview.
-    setOriginalFile((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url);
-      const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
-      const isImage = file.type.startsWith('image/');
-      if (isPdf) return { url: URL.createObjectURL(file), kind: 'pdf' };
-      if (isImage) return { url: URL.createObjectURL(file), kind: 'image' };
-      return null; // doc/docx/txt have no faithful client render
-    });
+    setOriginalFile(sourceFromUpload(file));
     handleCheck(undefined as unknown as string, file, jobDescriptionText);
   }, [handleCheck, jobDescriptionText]);
 
@@ -346,6 +342,7 @@ export default function AtsCheckerPage() {
     }
     setError(null);
     const wc = resumeText.trim().split(/\s+/).filter(Boolean).length;
+    setOriginalFile(null);
     setResumeWordCount(wc);
     handleCheck(resumeText, undefined, jobDescriptionText);
   }, [resumeText, jobDescriptionText, handleCheck]);
@@ -371,10 +368,7 @@ export default function AtsCheckerPage() {
     setStudioResume('');
     setError(null);
     setFilename(null);
-    setOriginalFile((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url);
-      return null;
-    });
+    setOriginalFile(null);
     setCopied(false);
   }, []);
 
@@ -606,7 +600,7 @@ export default function AtsCheckerPage() {
     setOpeningFix(true);
     try {
       let originalFileDataUrl: string | null = null;
-      let originalFileKind: 'pdf' | 'image' | null = null;
+      let originalFileKind: SourceFile['kind'] | null = null;
       if (originalFile) {
         originalFileDataUrl = await blobUrlToDataUrl(originalFile.url);
         originalFileKind = originalFileDataUrl ? originalFile.kind : null;
@@ -962,6 +956,7 @@ export default function AtsCheckerPage() {
           )}
           {studioResume && <MatchLink resume={studioResume} job={jobDescriptionText} />}
           <AtsScanReport
+            originalFile={originalFile}
             result={result}
             report={serverReport}
             filename={filename}

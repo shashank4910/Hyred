@@ -17,7 +17,7 @@ export interface AtsFixSessionPayload {
   filename?: string | null;
   /** data URL for PDF/image preview (blob URLs do not work across tabs) */
   originalFileDataUrl?: string | null;
-  originalFileKind?: 'pdf' | 'image' | null;
+  originalFileKind?: 'pdf' | 'docx' | 'image' | null;
   createdAt: number;
 }
 

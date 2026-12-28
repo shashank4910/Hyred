@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import { sourceFromUpload, type SourceFile } from '@/app/_components/ats-report/ResumeSource';
+import { ScanProgress } from './ScanProgress';
 import {
   Upload,
   FileText,
@@ -10,7 +12,6 @@ import {
   BookOpen,
   ClipboardPaste,
 } from 'lucide-react';
-import { ScanLoader } from '@/app/_components/ScanLoader';
 import type { AtsCheckResult } from '@/lib/ats-checker';
 import { MatchLink } from '@/app/_components/MatchLink';
 import type { AtsReport } from '@/lib/ats-report';
@@ -34,6 +35,14 @@ export function AtsCheckerWidget() {
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const signingIn = useRef(false);
+  const [original, setOriginal] = useState<SourceFile|null>(null);
+  const [review, setReview] = useState<{stats:AtsCheckResult['stats'];text:string;duration:number}|null>(null);
+  useEffect(()=>{
+    if (!result || inputMode !== 'file' || !resumeFile) { setOriginal(null); return; }
+    const source=sourceFromUpload(resumeFile);
+    setOriginal(source);
+    return ()=>{ if(source)URL.revokeObjectURL(source.url); };
+  },[result,inputMode,resumeFile]);
 
   const canSubmit =
     inputMode === 'file'
@@ -71,8 +80,10 @@ export function AtsCheckerWidget() {
     setError(null);
   };
 
-  const runCheck = async () => {
+  const runCheck = async (showReview=true) => {
     if (!canSubmit) return;
+    const start=performance.now();
+    setReview(null);
     setLoading(true);
     setResult(null);
     setServerReport(null);
@@ -103,6 +114,11 @@ export function AtsCheckerWidget() {
       }
       const data = await res.json();
       const text = typeof data.resume_text === 'string' ? data.resume_text : pasteText.trim();
+      if (showReview) {
+        const duration=Math.max(4000,10200-(performance.now()-start));
+        setReview({stats:data.stats,text,duration});
+        await new Promise(resolve=>setTimeout(resolve,duration));
+      }
       setResumeText(text);
       setServerReport(data.report ?? null);
       setResult(data);
@@ -110,6 +126,7 @@ export function AtsCheckerWidget() {
     } catch (e) {
       setError((e as Error).message || 'Something went wrong');
     } finally {
+      setReview(null);
       setLoading(false);
     }
   };
@@ -130,19 +147,26 @@ export function AtsCheckerWidget() {
     signingIn.current = true;
     try {
       const file = inputMode === 'file' ? resumeFile : null;
-      const resume = resumeText || (file ? await runCheck() : inputMode === 'paste' ? pasteText : '');
+      const resume = resumeText || (file ? await runCheck(false) : inputMode === 'paste' ? pasteText : '');
       if (!resume?.trim()) {
         if (!file) location.assign('/login');
         return;
       }
       let pdf: string | undefined;
-      if (file && /\.pdf$/i.test(file.name) && file.size < 3 * 1024 * 1024) {
-        const url = URL.createObjectURL(file);
-        try { pdf = (await blobUrlToDataUrl(url)) ?? undefined; }
+      let docx: string | undefined;
+      if (file && /\.(pdf|docx)$/i.test(file.name) && file.size < 3 * 1024 * 1024) {
+        const word=/\.docx$/i.test(file.name);
+        const type=word?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/pdf';
+        const url = URL.createObjectURL(file.slice(0,file.size,type));
+        try {
+          const data = (await blobUrlToDataUrl(url)) ?? undefined;
+          if (word) docx = data;
+          else pdf = data;
+        }
         finally { URL.revokeObjectURL(url); }
       }
       const next = storeScan(sessionStorage, {
-        resume, job: jdText, filename: file?.name ?? '', checked: !!result || !!file, pdf,
+        resume, job: jdText, filename: file?.name ?? '', checked: !!result || !!file, pdf, docx,
       });
       location.assign('/login?next=' + encodeURIComponent(next));
     } catch {
@@ -158,12 +182,16 @@ export function AtsCheckerWidget() {
     void signIn();
   }} />;
 
+  if(loading) return <ScanProgress filename={inputMode==='file'?resumeFile?.name:undefined} review={review}/>;
+
   if (result && resumeText) {
     return (
       <div className="rounded-2xl border bg-white p-4 shadow-xl sm:p-6">
         {signInForm}
         <MatchLink resume={resumeText} job={jdText} />
         <AtsPublicReport
+          originalFile={original}
+          filename={inputMode==='file'?resumeFile?.name:undefined}
           result={result}
           resumeText={resumeText}
           report={serverReport}
@@ -284,21 +312,12 @@ export function AtsCheckerWidget() {
         )}
 
         <button
-          onClick={runCheck}
-          disabled={loading || !canSubmit}
+          onClick={()=>void runCheck()}
+          disabled={!canSubmit}
           className="w-full py-3 bg-gradient-to-r from-[#006a65] to-[#2cc9c0] text-white font-semibold rounded-xl hover:opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
-          {loading ? (
-            <>
-              <ScanLoader size={0.3} />
-              Analyzing resume...
-            </>
-          ) : (
-            <>
-              <BarChart3 className="w-5 h-5" />
-              Check my resume score
-            </>
-          )}
+          <BarChart3 className="w-5 h-5" />
+          Check my resume score
         </button>
       </div>
     );

@@ -38,3 +38,12 @@ test('keep text and job if the PDF exceeds quota and report storage errors',()=>
   assert.deepEqual(takeScan(storage,id),draft);
   assert.throws(()=>storeScan(tab(1),draft),/quota/);
 });
+
+test('restore Word preview only with document bytes from the current tab',()=>{
+  const storage=tab();
+  const word={...draft,filename:'Alex.docx',docx:'data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,QUJD'};
+  const id=storeScan(storage,word).split('=')[1];
+  assert.deepEqual(takeScan(storage,id),word);
+  const invalid=storeScan(storage,{...word,docx:'https://example.com/file.docx'}).split('=')[1];
+  assert.equal(takeScan(storage,invalid)?.docx,undefined);
+});
