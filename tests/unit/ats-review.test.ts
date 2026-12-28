@@ -45,7 +45,7 @@ test('separate scope and results, count one check, and preserve source evidence'
   assert.match(item.quotes![0].tip!, /scope is quantified/);
   assert.equal(report.issueCount, 1);
   assert.equal(report.overallScore, result.overallScore);
-  assert.ok(report.highlights?.[0].includes('35%'));
+  assert.equal(report.highlights?.[0], '- Reduced latency by 35%.');
 });
 test('unknown, overlapping and disjoint periods', () => {
   assert.equal(timeline(text).status, 'info');
@@ -102,4 +102,29 @@ test('job terms skip ordinary capitalized words and retain the actual tools', ()
   assert.ok(match.matched.includes('jmeter'));
   assert.ok(match.missing.includes('python'));
   assert.ok(!match.missing.includes('required') && !match.missing.includes('strong'));
+});
+
+test('only date ranges are quoted as tenure and partial PDFs do not recommend adding content', () => {
+  const raw = 'EXPERIENCE\nExample Co | 2022 - 2025\nEDUCATION\nBachelor of Science, 2021\nCertification, 2024';
+  const result = checkAtsCompatibility(raw, 'example.pdf');
+  const parsed = parseResumeStructure(raw);
+  assert.deepEqual(parsed.yearOnlyDateLines, ['Example Co | 2022 - 2025']);
+  const checks = buildFactChecks(parsed, result);
+  assert.deepEqual(checks.find(c=>c.id==='fact-dates')?.quotes, [{text:'Example Co | 2022 - 2025'}]);
+  const report=finishReview([{id:'content',tier:'free',label:'Content',score:null,issueCount:0,locked:false,checks}],result,raw,[20,0]);
+  assert.equal(checks.find(c=>c.id==='fact-file')?.status, 'info');
+  assert.equal(checks.find(c=>c.id==='fact-length')?.status, 'info');
+  assert.equal(report.issueCount,1);
+});
+
+test('a readable document can earn all length points and advice follows the same scale', () => {
+  for (const n of [150, 350, 1199, 1201, 1400, 1401, 1720]) {
+    const raw = 'example '.repeat(n);
+    const result = checkAtsCompatibility(raw);
+    const c = result.breakdown.lengthReadability;
+    const check = buildFactChecks(parseResumeStructure(raw), result).find(c=>c.id==='fact-length')!;
+    assert.equal(check.detail, n+' words. '+c.feedback);
+    if (n >= 350 && n <= 1400) assert.equal(c.score, 100);
+    assert.equal(check.status, n < 350 || n > 1400 ? 'warn' : 'pass');
+  }
 });

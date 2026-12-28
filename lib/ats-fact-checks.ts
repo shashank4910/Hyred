@@ -170,21 +170,16 @@ export function buildFactChecks(
   });
 
   // Dates — MM/YYYY and Month YYYY both pass; only year-only tenure lines warn
-  let dateStatus: AtsReportCheck['status'] = 'pass';
-  let dateDetail = 'Your dates include months — ATS can compute experience correctly.';
+  let dateStatus: AtsReportCheck['status'] = 'info';
+  let dateDetail = 'Could not identify a dated role. Use month and year ranges for each position.';
   const dateQuotes: Array<{ text: string }> = [];
-
-  if (parsed.dateTokens.length === 0) {
+  if (parsed.yearOnlyDateLines.length) {
     dateStatus = 'warn';
-    dateDetail = 'Few or no date tokens found. Add Month/Year (or MM/YYYY) on each role.';
+    dateDetail = 'These ranges show years only. For job dates, add the months if known so the duration is clear.';
+    dateQuotes.push(...parsed.yearOnlyDateLines.map((text) => ({ text })));
   } else if (parsed.hasMonthInDates) {
     dateStatus = 'pass';
     dateDetail = 'Found month and year dates in the extracted text.';
-  } else if (parsed.yearOnlyDateLines.length > 0) {
-    dateStatus = 'warn';
-    dateDetail =
-      'Some tenure lines show years only. Prefer MM/YYYY or Month YYYY so ATS doesn’t under-count experience.';
-    dateQuotes.push(...parsed.yearOnlyDateLines.slice(0, 3).map((t) => ({ text: t })));
   }
 
   checks.push({
@@ -203,15 +198,13 @@ export function buildFactChecks(
 
   // Length
   const wc = parsed.wordCount;
-  const short = wc < 180 && parsed.bulletCount < 4;
-  const long = wc > 1400;
+  const length = result.breakdown.lengthReadability;
+  const needsLengthReview = wc > 1400 || length.score < 80;
   checks.push({
     id: 'fact-length', weaknessId: 'lengthReadability', criterionKey: 'lengthReadability',
-    label: 'Length and focus', status: short || long ? 'warn' : 'pass',
+    label: 'Length and focus', status: needsLengthReview ? 'warn' : 'pass',
     summary: wc + ' words', emptyHint: null,
-    detail: wc + ' words. ' + (short ? 'Add the purpose and outcome of a recent project if this is the whole resume.'
-      : long ? 'Shorten older roles first. Combine repeated duties and keep distinct outcomes.'
-      : 'Keep recent achievements and remove repeated tasks before cutting examples of results.'),
+    detail: wc + ' words. ' + length.feedback,
   });
 
   // File format
@@ -223,7 +216,7 @@ export function buildFactChecks(
     checks.push({
       id: 'fact-file',
       criterionKey: 'formatCleanliness',
-      label: 'File Format & Size',
+      label: 'File type',
       status: fileStatus,
       summary: statusSummary(fileStatus),
       education:

@@ -205,7 +205,7 @@ function extractDates(lines: string[]): {
       else dateTokens.push(t.length > 80 ? `${t.slice(0, 77)}…` : t);
     } else {
       // Year present but no month on this line — only flag if it looks like a tenure line
-      if (/\b(present|current|to|-|–|—)\b/i.test(t) || YEAR.test(t)) {
+      if (/\b(?:19|20)\d{2}\s*(?:[-–—]|\bto\b)\s*(?:(?:19|20)\d{2}|present|current|now)\b/i.test(t)) {
         yearOnlyDateLines.push(t.length > 100 ? `${t.slice(0, 97)}…` : t);
       }
       dateTokens.push(t.length > 80 ? `${t.slice(0, 77)}…` : t);

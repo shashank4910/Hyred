@@ -385,7 +385,7 @@ export async function runEvidenceGroundedAts(
   const parsed = parseResumeStructure(resumeText);
   const facts = buildFactChecks(parsed, result);
 
-  const semantic =
+  const semantic = opts.pageWords?.includes(0) ? [] :
     opts.semanticChecks ??
     (await runSemanticReview(parsed.text, {
       jobDescription: opts.jobDescription,

@@ -272,6 +272,12 @@ export function finishReview(
   const missing = pageWords.flatMap((n, i) => (n ? [] : [i + 1]));
   const strong = text
     .split(/\n(?=\s*[-•*])|\n\n/)
+    // Keep wrapped bullets, stopping before the next heading, role or date line.
+    .map((block) => block.split('\n').reduce((lines: string[], line, index, all) => {
+      if (index === 0 || (lines.length === index && !/[.!?]$/.test(all[index - 1].trim()) &&
+          !/^(?:[A-Z][A-Z &/]{3,}|.*\s+at\s+.*|.*\b(?:19|20)\d{2}\b.*)$/.test(line.trim()))) lines.push(line);
+      return lines;
+    }, []).join('\n'))
     .map((s) => s.trim())
     .filter((s) => /^[-•*]/.test(s) && outcome.test(s) && s.length < 500);
   const seen = new Set<string>();
@@ -289,6 +295,21 @@ export function finishReview(
         (q, i, all) =>
           resumeContainsEvidence(text, q.text) && all.findIndex((a) => a.text === q.text) === i,
       );
+      if (missing.length && c.id !== 'fact-parse' && c.id !== 'fact-file' &&
+          (needsReview(c) || ['fact-length', 'disc-gaps'].includes(c.id))) {
+        c.status = 'info';
+        c.detail = 'Check again with all pages readable.';
+        c.quotes = [];
+      }
+      if (missing.length && c.id !== 'fact-parse' && c.id !== 'fact-file' && c.status === 'info') {
+        c.summary = 'Not assessed';
+        return true;
+      }
+      if (c.id === 'fact-file' && missing.length) {
+        c.status = 'info';
+        c.summary = 'Not assessed';
+        c.detail = 'PDF with incomplete text. Compare each page with the original.';
+      }
       if (c.id === 'fact-parse' && missing.length) {
         c.status = 'warn';
         c.detail = `No text extracted on PDF page(s) ${missing.join(', ')}. Check for scans or blank pages. Export a searchable PDF before relying on this score.`;
@@ -297,6 +318,7 @@ export function finishReview(
         const missingSections = c.foundItems.filter(
           (f) => !f.ok && ['Experience', 'Skills', 'Education'].includes(f.label),
         );
+        if (missing.length && missingSections.length) return true;
         c.status = missingSections.length ? 'warn' : 'pass';
         c.detail = missingSections.length
           ? 'Missing required sections: ' +
@@ -306,7 +328,7 @@ export function finishReview(
         c.foundItems = c.foundItems.filter((f) => f.ok || missingSections.includes(f));
         c.quotes = [];
       }
-      if (c.id === 'fact-contact') {
+      if (c.id === 'fact-contact' && c.status !== 'info') {
         const absent = c.foundItems?.filter((item) => !item.ok).map((item) => item.label) ?? [];
         if (
           absent.length &&
@@ -322,7 +344,7 @@ export function finishReview(
               '. Check the original before adding anything. LinkedIn and location are optional.'
             : 'Confirm these contact details are current.';
       }
-      if (c.id === 'fact-format')
+      if (c.id === 'fact-format' && c.status !== 'info')
         c.detail =
           (needsReview(c) ? 'Check line breaks and reading order in ATS text. ' : '') +
           'This checks the extracted text only. Compare columns, tables and spacing with the original.';
@@ -351,7 +373,12 @@ export function finishReview(
         c.detail = 'These examples could make the outcome clearer. Keep any existing scope or timing.';
         c.suggestions = [];
       }
+      if (c.id === 'semantic-template' && needsReview(c)) {
+        c.quotes = c.quotes.filter((q) => !/^(?:page\s*)?\d+\s*(?:of|\/)\s*\d+$/i.test(q.text.trim()));
+        if (!c.quotes.length) return false;
+      }
       if (c.id === 'semantic-skills') {
+        if (needsReview(c)) return false; // Skill gaps require a real job description.
         c.foundItems = c.foundItems?.filter(
           (item) => !item.ok || resumeContainsEvidence(text, item.label),
         );
@@ -379,7 +406,7 @@ export function finishReview(
         !c.foundItems?.some((f) => !f.ok)
       )
         return false;
-      if (c.status !== 'info') c.summary = needsReview(c) ? 'Review' : 'Checked';
+      c.summary = c.status === 'info' ? 'Not assessed' : needsReview(c) ? 'Review' : 'Checked';
       return true;
     });
     cat.issueCount = cat.checks.filter(needsReview).length;
@@ -399,9 +426,12 @@ export function finishReview(
 export function copyReview(report: AtsReport) {
   return [
     'Hyred resume score ' + report.overallScore + '/100',
-    report.issueCount + ' checks to review',
+    report.issueCount + (report.issueCount === 1 ? ' check to review' : ' checks to review'),
     ...report.categories
       .filter((c) => !c.locked)
-      .flatMap((c) => c.checks.map((ch) => ch.label + ' (' + ch.summary + ') ' + ch.detail)),
+      .flatMap((c) => c.checks.flatMap((ch) => [
+        ch.label + ' (' + ch.summary + ') ' + ch.detail,
+        ...(ch.quotes ?? []).map((q) => '  “' + q.text + '” ' + (q.tip ?? '')),
+      ])),
   ].join('\n');
 }
