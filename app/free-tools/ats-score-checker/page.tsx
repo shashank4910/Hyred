@@ -29,6 +29,11 @@ export default function AtsScoreCheckerLandingPage() {
 
   return (
     <div className={styles.site}>
+      <div className="bg-motion-grid" aria-hidden="true">
+        <div className="mg-glow" />
+        <div className="mg-pattern" />
+        <div className="mg-pattern-cross" />
+      </div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       <header className={styles.header}>
         <Link href="/" className={styles.brand}><span aria-hidden>H</span>Hyred</Link>
