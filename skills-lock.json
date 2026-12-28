@@ -1,11 +1,43 @@
 {
-  "version": 1,
   "skills": {
+    "hairline-adopt": {
+      "commit": "034f4bf9902c6adcf3cf39d82f85e6010cb4e094",
+      "computedHash": "d4edc63a5894714202043b8b591ad6ef568b1f9ec4f3e8ef003d0765cf55914f",
+      "installMode": "copy",
+      "skillPath": "skills/hairline-adopt/SKILL.md",
+      "source": "lucasmarkes/hairline",
+      "sourceType": "github"
+    },
+    "hairline-create": {
+      "commit": "034f4bf9902c6adcf3cf39d82f85e6010cb4e094",
+      "computedHash": "e594dafa7ac7f2c02939ba7863b46ee4789375931bc53267dec8b2b029cea3a4",
+      "installMode": "copy",
+      "skillPath": "skills/hairline-create/SKILL.md",
+      "source": "lucasmarkes/hairline",
+      "sourceType": "github"
+    },
+    "hallmark": {
+      "commit": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92",
+      "computedHash": "e5d4ee5cf0af2dcc81a23ef49b587fbfd71236ff9f9df9da12d3bf347e26e572",
+      "installMode": "copy",
+      "skillPath": "skills/hallmark/SKILL.md",
+      "source": "Nutlope/hallmark",
+      "sourceType": "github"
+    },
     "impeccable": {
-      "source": "pbakaus/impeccable",
-      "sourceType": "github",
+      "computedHash": "5c568302a9d60a5a8fb1bf35348899cb68b1e706e3aaf22a69728a7d5c670f46",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
-      "computedHash": "602f846e52164cb1a799d75028b20e57d5fb983e2668eed9bb59a8d35d9ab856"
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "unslop": {
+      "commit": "86c7e48a902b3ebab404a79489efdf16ae068773",
+      "computedHash": "3f6b03fb1de57e2e2fca0adb30f6c5329e3150cbb90c41d3efe3cc6b422e8d0f",
+      "installMode": "copy",
+      "skillPath": "skills/unslop/SKILL.md",
+      "source": "heydamir/unslop",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
