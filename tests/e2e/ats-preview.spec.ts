@@ -43,6 +43,6 @@ test('free ATS scan shows real counts and renders both original PDF pages',async
     return page.getByRole('img',{name:'Uploaded PDF page 2'})
       .evaluate((c:HTMLCanvasElement)=>[...c.getContext('2d')!.getImageData(10,10,1,1).data]);
   }
-  await page.getByRole('button',{name:'ATS text'}).click();
+  await page.getByRole('button',{name:'ATS text',exact:true}).click();
   await expect(page.getByRole('region',{name:'Resume preview'})).toContainText('Built SQL reports for 20 teams');
 });
