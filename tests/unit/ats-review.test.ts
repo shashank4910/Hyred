@@ -128,3 +128,12 @@ test('a readable document can earn all length points and advice follows the same
     assert.equal(check.status, n < 350 || n > 1400 ? 'warn' : 'pass');
   }
 });
+
+import { preserveMeasuredClaims } from '../../lib/ats-claims';
+test('do not tie script migration to a separate accuracy figure', () => {
+  const body = 'PROFESSIONAL EXPERIENCE\n- Migrated 40 scripts to JMeter in two months.\n- Built a workflow with\n95% accuracy.\n- Cut time from 90 minutes to 5 minutes.';
+  const draft = 'PROFESSIONAL SUMMARY\n- Migrated 40 scripts at 95% accuracy.\n' + body.replace('Migrated', 'Migrate').replace('with\n95%', 'with 95%');
+  assert.equal(preserveMeasuredClaims(body, draft), body.replace('with\n95%', 'with 95%'));
+  assert.throws(()=>preserveMeasuredClaims(body,body+'\n- Reduced costs by 80%.'),/No credit/);
+  assert.throws(()=>preserveMeasuredClaims(body,body+'\n- Migrated 40 scripts at 95% accuracy.'),/No credit/);
+});

@@ -3,6 +3,7 @@
  * Target: ~9.5/10 structural + editing quality vs source resume.
  */
 
+import { preserveMeasuredClaims } from './ats-claims';
 import { chat } from './gemini';
 import { sanitizeJobDescriptionForAI } from './jd-fetcher';
 import { checkAtsCompatibility, type AtsCheckResult } from './ats-checker';
@@ -80,7 +81,8 @@ const QUALITY_BAR = `QUALITY BAR (must hit ~9.5/10 — non-negotiable):
 5) CUT FLUFF:
    - Remove Career Objective / Declaration / "Yours truly" / Date-Place signature blocks.
    - For candidates with a degree AND ~2+ years experience: omit 10th/SSLC and 12th/HSC lines unless they are the only education. Keep bachelor's (and scores if present).
-   - Summary: 3–4 high-signal bullets max (never more) — no soft filler ("zeal to learn", "good interpersonal skills") unless nothing else exists.
+   - Summary: one short paragraph about the role and specialisms. Do not copy metrics or combine achievements from different source bullets.
+   - Keep completed work in past tense even for ongoing jobs. Preserve numbered achievement bullets verbatim under their original roles. Never move a figure from one activity to another.
 
 6) BULLET QUALITY:
    - Tense rule: for the CURRENT / most recent role (the one marked Present or clearly ongoing), present-tense verbs are OK (Build, Automate, Lead, Own…). For every EARLIER / past role, always use past-tense verbs (Built, Automated, Executed, Validated, Integrated…). Never mix — a finished job never gets a present-tense verb.
@@ -324,7 +326,8 @@ ${args.resumeText.slice(0, 14000)}
 Preserve verified results, tools, employers and dates. Remove duplicate wording and put measurable outcomes first. Leave already effective lines unchanged. Never add unverified claims.`;
 
   const raw = await chat(system, user, 0.3, true, 'ats_upgrade', args.profileId);
-  let upgraded = await parseResumeJson(raw);
+  const firstDraft = await parseResumeJson(raw);
+  let upgraded = firstDraft;
 
   // Always run QA refine when we can — catches skills/languages mixups etc.
   // Skip only if the first pass already failed to produce usable text.
@@ -339,7 +342,11 @@ Preserve verified results, tools, employers and dates. Remove duplicate wording 
   }
 
   // Deterministic structure fix after refine (languages out of skills, dedupe)
-  upgraded = postProcessUpgradedResume(upgraded);
+  try {
+    upgraded = preserveMeasuredClaims(args.resumeText, postProcessUpgradedResume(upgraded));
+  } catch {
+    upgraded = preserveMeasuredClaims(args.resumeText, firstDraft);
+  }
 
   const afterResult = checkAtsCompatibility(
     upgraded,

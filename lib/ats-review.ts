@@ -252,6 +252,12 @@ function impactPrompt(line: string) {
     ? 'How much did licensing costs change?'
     : /splunk|manual/i.test(line)
       ? 'How much manual work or query time did this save?'
+      : /regression|testing/i.test(line)
+        ? 'Which defect or release risk did the tests uncover?'
+      : /report|documentation/i.test(line)
+        ? 'Who used the report and what decision did it inform?'
+      : /release review/i.test(line)
+        ? 'What did the review change about the release?'
       : /escalation/i.test(line)
         ? 'How did the number of escalations change?'
         : 'What changed for the team or customer?';
