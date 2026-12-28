@@ -28,9 +28,17 @@ test('free ATS scan shows real counts and renders both original PDF pages',async
   const canvas=page.getByRole('img',{name:'Uploaded PDF page 1'});
   await expect(canvas).toBeVisible({timeout:12000});
   const pixel=await canvas.evaluate((c:HTMLCanvasElement)=>[...c.getContext('2d')!.getImageData(10,10,1,1).data]);
-  expect(pixel).toEqual([27,60,90,255]);
+  // jsPDF rounds each color channel to a decimal fraction of 1.
+  for(const [channel,value] of [27,60,90,255].entries()) {
+    expect(Math.abs(pixel[channel]-value)).toBeLessThanOrEqual(2);
+  }
   await page.getByRole('button',{name:'Next page'}).click();
   await expect(page.getByRole('img',{name:'Uploaded PDF page 2'})).toBeVisible();
+  await expect.poll(()=>canvasOnPageTwo()).toEqual([255,255,255,255]);
+  function canvasOnPageTwo() {
+    return page.getByRole('img',{name:'Uploaded PDF page 2'})
+      .evaluate((c:HTMLCanvasElement)=>[...c.getContext('2d')!.getImageData(10,10,1,1).data]);
+  }
   await page.getByRole('button',{name:'ATS text'}).click();
   await expect(page.getByRole('region',{name:'Resume preview'})).toContainText('Built SQL reports for 20 teams');
 });
