@@ -7,7 +7,7 @@ export const metadata = { title: 'Sign in' };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   const sp = await searchParams;
   return (
@@ -23,6 +23,13 @@ export default async function LoginPage({
             AI Career Engine — match smarter, apply faster.
           </p>
         </div>
+        {sp.error?.startsWith('google_') && (
+          <p role="alert" className="text-sm text-error">
+            {sp.error === 'google_state_expired'
+              ? 'Your Google sign-in expired or could not be verified. Please try again in this browser.'
+              : 'Google sign-in could not finish. Please try again or use email sign-in.'}
+          </p>
+        )}
         <LoginForm next={sp.next} />
         <div className="text-center">
           <LegalFooterLinks />
