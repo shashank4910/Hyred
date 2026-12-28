@@ -13,7 +13,7 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
-import type { AtsCheckResult } from '@/lib/ats-checker';
+import { checkAtsCompatibility, type AtsCheckResult } from '@/lib/ats-checker';
 import { planAtsUpgrade, type AtsUpgradePlan } from '@/lib/ats-upgrade';
 import { AtsResumeTwinPreview } from '@/app/_components/ats-report/AtsResumeTwinPreview';
 import { OriginalDocument, type SourceFile } from '@/app/_components/ats-report/ResumeSource';
@@ -31,6 +31,7 @@ import {
   resolveResumeTheme,
   type ResumeTemplateId,
 } from '@/lib/resume-template-theme';
+import {DraftSummary} from './DraftSummary';
 import { extractResumePhoto, toCircularPhotoDataUrl } from '@/lib/resume-photo';
 
 /**
@@ -58,6 +59,7 @@ export function AtsFixStudio({
   const [workingResume, setWorkingResume] = useState(initialResume);
   const [baselineScore] = useState(initialResult.overallScore);
   const [result, setResult] = useState(initialResult);
+  const [editing, setEditing] = useState<string | null>(null);
   const [upgraded, setUpgraded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,6 +154,8 @@ export function AtsFixStudio({
         setError(data.error ?? 'Could not upgrade resume.');
         return;
       }
+      setDownloaded(false);
+      setEditing(null);
       setWorkingResume(data.upgradedResume);
       setResult(data.afterResult as AtsCheckResult);
       setUpgraded(true);
@@ -367,7 +371,7 @@ export function AtsFixStudio({
               </button>
               <p className="mt-2 text-label-md text-text-muted">
                 {meterLabel}. Uses {upgradePlan.creditCost} credit
-                {upgradePlan.creditCost === 1 ? '' : 's'}. No inventing employers or metrics.
+                {upgradePlan.creditCost === 1 ? '' : 's'}. Review facts before exporting.
               </p>
               {error && (
                 <p className="mt-3 text-sm text-error" role="alert">
@@ -390,8 +394,8 @@ export function AtsFixStudio({
                     {baselineScore}
                   </p>
                 </div>
-                <div className="flex flex-col items-center text-match-success">
-                  <TrendingUp className="h-5 w-5" />
+                <div className={scoreDelta>0?'text-teal-800':scoreDelta<0?'text-red-800':'text-slate-600'}>
+                  {scoreDelta>0&&<TrendingUp className="h-5 w-5" />}
                   <span className="text-sm font-bold tabular-nums">
                     {scoreDelta > 0 ? `+${scoreDelta}` : scoreDelta}
                   </span>
@@ -399,10 +403,32 @@ export function AtsFixStudio({
                 <AtsScoreRing score={result.overallScore} size={100} stroke={9} />
               </div>
               <p className="mt-4 text-sm font-semibold text-on-surface">
-                Upgrade complete. Download the PDF to keep this version.
+                {scoreDelta===0?'Score unchanged.':scoreDelta<0?'Score decreased. Check the changes before using this draft.':scoreDelta<=2?'Small score change.':'Review the draft before using it.'} Download a copy to keep it.
               </p>
             </div>
-            <div className="flex flex-wrap gap-3 p-4 sm:p-5">
+            <DraftSummary original={originalResume} draft={workingResume} result={result} before={initialResult}/>
+            <div className="border-b p-5">
+              {editing===null ? <button type="button" className="font-semibold text-teal-800" onClick={()=>setEditing(workingResume)}>Correct draft text</button> :
+                <div className="space-y-3">
+                  <label className="block text-sm font-semibold">Draft text
+                    <textarea className="mt-2 block h-72 w-full rounded-lg border p-3 font-normal" value={editing}
+                      onChange={e=>setEditing(e.target.value)} />
+                  </label>
+                  <div className="flex flex-wrap items-center gap-4 text-sm">
+                    <button type="button" className="btn-primary" disabled={editing.trim().length<50} onClick={()=>{
+                      setResult(checkAtsCompatibility(editing,undefined,jobDescription));
+                      setWorkingResume(editing);
+                      setDownloaded(false);
+                      setSaveMessage(null);
+                      setEditing(null);
+                    }}>Apply and compare</button>
+                    <button type="button" onClick={()=>setEditing(originalResume)}>Use original text</button>
+                    <button type="button" onClick={()=>setEditing(null)}>Cancel</button>
+                  </div>
+                  <p className="text-xs">Apply edits to refresh the preview and download. This uses no AI credits.</p>
+                </div>}
+            </div>
+            <div inert={editing!==null} className="flex flex-wrap gap-3 p-4 sm:p-5 inert:opacity-50">
               <button
                 type="button"
                 onClick={() => void handleDownloadPdf()}
@@ -468,8 +494,8 @@ export function AtsFixStudio({
           <AtsResumeTwinPreview
             originalLabel={originalFile?.kind === 'docx' ? 'Word preview' : originalFile ? 'Original resume' : 'Extracted text'}
             originalMeta={originalFilename ?? undefined}
-            hyredLabel="Upgraded Hyred resume"
-            hyredMeta={`Score ${result.overallScore} · ${templateName} · ready to download`}
+            hyredLabel="Revised draft"
+            hyredMeta={`Score ${result.overallScore} · ${templateName} · verify before use`}
             hyredHeaderExtra={
               <AtsResumeTemplatePicker selectedId={templateId} onSelect={setTemplateId} />
             }

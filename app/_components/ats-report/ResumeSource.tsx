@@ -104,7 +104,7 @@ function SourcePages({file, text}: {file: SourceFile; text: string}) {
       </div>
     </div>
     {status==='loading'&&<div role="status" className="p-3 text-center text-sm">Opening your document…</div>}
-    {file.kind==='pdf' ? <div className="max-h-[74vh] overflow-auto bg-slate-100 p-2 sm:p-4">
+    {file.kind==='pdf' ? <div className="max-h-[62vh] overflow-auto bg-slate-100 p-2 sm:p-4">
       <canvas ref={canvas} role="img" aria-label={'Uploaded PDF page '+current} className="block h-auto max-w-none bg-white shadow-md" style={{width:zoom+'%',display:status==='ready'?'block':'none'}}/>
     </div> : <iframe ref={frame} className="block h-[65vh] w-full border-0" title="Word document preview"
       sandbox="allow-scripts" src="/static/ats-word.html" onLoad={async event=>{
@@ -125,30 +125,25 @@ export function OriginalDocument({file,text}:{file?:SourceFile|null;text:string}
   return file ? <SourcePages key={file.url.slice(0,90)} file={file} text={text}/> : <PlainText text={text}/>;
 }
 
-function Readout({text,selection,highlights}:{text:string;selection?:{quote:string}|null;highlights:string[]}) {
+function Readout({text,selection}:{text:string;selection?:{quote:string}|null}) {
   const panel=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     const parent=panel.current;
-    const match=parent?.querySelector<HTMLElement>('[data-active]');
-    if(parent && match)parent.scrollTop=Math.max(0,match.offsetTop-parent.clientHeight/3);
+    const match=parent?.querySelector<HTMLElement>('mark');
+    if(parent && match) {
+      parent.scrollTop=Math.max(0,match.offsetTop-parent.clientHeight/3);
+      match.scrollIntoView({block:'center',inline:'nearest'});
+    }
   },[selection]);
-  const normalize=(s:string)=>s.toLowerCase().replace(/\s+/g,' ').replace(/^…|…$/g,'').trim();
-  const selected=normalize(selection?.quote||'');
-  const quotes=highlights.map(normalize).filter(Boolean);
-  return <div ref={panel} className="relative max-h-[62vh] overflow-auto whitespace-pre-wrap break-words border-t bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
-    {text.split('\n').map((line,i)=>{
-      const value=normalize(line);
-      const matches=(q:string)=>!!q && (value.includes(q) || (value.length>20 && q.includes(value)));
-      const active=matches(selected);
-      const highlight=active || quotes.some(matches);
-      return <div key={i} data-active={active?'yes':undefined} className="min-h-3">
-        {highlight?<mark className={active?'bg-amber-200':'bg-amber-100'}>{line}</mark>:line}
-      </div>;
-    })}
+  const quote=selection?.quote.trim().replace(/^…|…$/g,'').trim();
+  const re=quote?new RegExp(quote.split(/\s+/).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+'),'i'):null;
+  const hit=re?.exec(text);
+  return <div ref={panel} className="relative max-h-[56vh] overflow-auto whitespace-pre-wrap break-words border-t bg-slate-50 p-4 text-sm leading-relaxed text-slate-800">
+    {hit?<>{text.slice(0,hit.index)}<mark data-active="yes" className="bg-amber-200">{hit[0]}</mark>{text.slice(hit.index+hit[0].length)}</>:<>{quote&&<p role="alert">Exact passage unavailable. Compare the text below.</p>}{text}</>}
   </div>;
 }
 
-export function ResumeSource({file,text,filename,highlights=[],selection}:{
+export function ResumeSource({file,text,filename,selection}:{
   file?:SourceFile|null; text:string; filename?:string|null; highlights?:string[]; selection?:{quote:string}|null;
 }) {
   const [readout,showReadout]=useState(false);
@@ -174,6 +169,6 @@ export function ResumeSource({file,text,filename,highlights=[],selection}:{
         : 'Your uploaded PDF, unchanged. Select ATS text to check what the scanner read.'}
     </p>
     {file && <div hidden={showText}><OriginalDocument file={file} text={text}/></div>}
-    {showText && <Readout text={text} selection={selection} highlights={highlights}/>}
+    {showText && <Readout text={text} selection={selection}/>}
   </section>;
 }

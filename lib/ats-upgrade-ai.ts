@@ -321,7 +321,7 @@ SOURCE RESUME:
 ${args.resumeText.slice(0, 14000)}
 """
 
-Produce a 9.5/10 upgraded resume: ATS-perfect structure, zero invented facts, zero fluff, zero duplicate bullets, keep all real domains/tools/employers.`;
+Preserve verified results, tools, employers and dates. Remove duplicate wording and put measurable outcomes first. Leave already effective lines unchanged. Never add unverified claims.`;
 
   const raw = await chat(system, user, 0.3, true, 'ats_upgrade', args.profileId);
   let upgraded = await parseResumeJson(raw);

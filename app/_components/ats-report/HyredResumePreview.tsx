@@ -230,7 +230,7 @@ function PreviewFooter({ themeName }: { themeName: string }) {
   return (
     <footer className="flex items-center justify-end border-t border-slate-100 px-4 py-1.5">
       <span className="text-[8px] font-semibold tracking-wide text-slate-400">
-        {themeName} · ATS-safe · <span className="text-primary">Hyred</span>
+        {themeName} · Preview · <span className="text-primary">Hyred</span>
       </span>
     </footer>
   );

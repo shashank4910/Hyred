@@ -68,13 +68,6 @@ const LABEL_FALLBACK: Record<string, string> = {
   'semantic-sections': 'Essential Sections',
 };
 
-function scoreForStatus(status: AtsReportCheckStatus): number {
-  if (status === 'pass') return 88;
-  if (status === 'warn') return 58;
-  if (status === 'fail') return 28;
-  return 0;
-}
-
 function weaknessFor(id: string): string | undefined {
   if (id === 'semantic-impact') return 'quantifiableAchievements';
   if (id === 'semantic-skills') return 'skillsOptimization';
@@ -106,7 +99,7 @@ function criterionFor(
 function buildSystemPrompt(): string {
   return `You are an ATS resume auditor. Return ONLY valid JSON (no markdown).
 
-Analyze the resume for MEANING issues only. Do not invent text, accomplishments, or metrics. Never propose a number or percentage that is absent from the quoted source. Suggest adding a real metric in words instead.
+Analyze the resume for MEANING issues only. Separate project scope from measured outcomes. Never flag a result with a measured improvement as missing numbers. Quote complete individual bullets verbatim. Explain a specific edit or question for each concern. Do not claim how an ATS or recruiter will rank an applicant. Do not invent text, accomplishments, or metrics. Never propose a number or percentage that is absent from the quoted source. Suggest adding a real metric in words instead.
 
 Required JSON shape:
 {
@@ -131,7 +124,7 @@ Rules:
 1. Every fail/warn MUST include evidence[] with EXACT quotes copied from the resume (character-accurate). If you cannot quote it, use status pass or omit the check. Exception: semantic-sections may fail on missing required sections without quotes.
 2. semantic-spelling: real typos/misspellings only (e.g. Regresion, methodlogy, Backened). Ignore proper nouns.
 3. semantic-skills: list skills_found from the resume. pass if 6+ real skills/tools; warn if 3-5; fail if under 3. Never say "only 2 skills" if more appear in evidence/skills_found.
-4. semantic-impact: fail/warn when experience lines lack numbers/metrics; quote those lines.
+4. semantic-impact: identify specific unclear outcomes. Distinguish project scope and duration from outcomes. Never ask for invented metrics. Quote complete bullets.
 5. semantic-repetition: overused verbs/phrases (e.g. "involved" 8+ times) OR near-duplicate paragraphs copied across sections.
 6. semantic-vague: duty filler ("involved in", "responsible for") without outcomes.
 7. semantic-template: leftover template labels (Achievements/Tasks, empty Courses).
@@ -317,7 +310,6 @@ function groundCheck(
             criterionKey: criterionFor(raw.id),
             label: raw.label || LABEL_FALLBACK[raw.id],
             status: 'pass',
-            score: 88,
             summary: 'No issues',
             detail: `Skills detected include: ${found.slice(0, 10).join(', ')}.`,
             education: raw.education,
@@ -347,7 +339,6 @@ function groundCheck(
     criterionKey: criterionFor(raw.id),
     label: raw.label?.trim() || LABEL_FALLBACK[raw.id],
     status: finalStatus,
-    score: scoreForStatus(finalStatus),
     summary:
       raw.summary?.trim() ||
       (finalStatus === 'pass'

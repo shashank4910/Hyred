@@ -1,3 +1,4 @@
+import { reviewExtras, needsReview } from './ats-review';
 /**
  * Enhancv-style ATS report model — maps zero-LLM AtsCheckResult into
  * category rails + issue cards (with resume quotes). Pure helpers.
@@ -17,9 +18,10 @@ export type AtsReportCategoryId =
   | 'seniority'
   | 'tailoring';
 
-export type AtsReportCheckStatus = 'pass' | 'fail' | 'warn' | 'locked';
+export type AtsReportCheckStatus = 'pass' | 'fail' | 'warn' | 'locked' | 'info';
 
 export interface AtsReportQuote {
+  tip?: string;
   text: string;
 }
 
@@ -84,7 +86,9 @@ export interface AtsReportCategory {
 export interface AtsReport {
   overallScore: number;
   issueCount: number;
-  parseRatePercent: number;
+  pageWords?: number[];
+  highlights?: string[];
+  semantic?: boolean;
   categories: AtsReportCategory[];
 }
 
@@ -460,12 +464,6 @@ export function findEssentialSections(resumeText: string): AtsReportFoundItem[] 
   return out;
 }
 
-function parseRatePercent(result: AtsCheckResult): number {
-  if (result.parseQuality === 'good') return 90 + Math.min(9, Math.floor(result.overallScore / 12));
-  if (result.parseQuality === 'degraded') return 55 + Math.floor(result.overallScore / 5);
-  return 25;
-}
-
 function criterionStatus(score: number): AtsReportCheckStatus {
   if (score >= NEEDS_WORK_BELOW) return 'pass';
   if (score >= 50) return 'warn';
@@ -495,210 +493,10 @@ function lockedCheck(id: string, label: string): AtsReportCheck {
   };
 }
 
-function buildPremiumHeuristics(
-  resumeText: string,
-  result: AtsCheckResult,
-): Pick<
-  Record<AtsReportCategoryId, AtsReportCheck[]>,
-  'hr' | 'discrimination' | 'seniority' | 'tailoring'
-> {
-  const lower = resumeText.toLowerCase();
-  const vaguePhrases = [
-    'responsible for',
-    'various',
-    'helped with',
-    'worked on',
-    'participated in',
-    'assisted',
-    'involved in',
-  ];
-  const vague = vaguePhrases.filter((p) => lower.includes(p));
-  const involvedCount = (lower.match(/\binvolved\b/g) ?? []).length;
-
-  const yearMatches = [...resumeText.matchAll(/\b((19|20)\d{2})\b/g)].map((m) => Number(m[1]));
-  const oldest = yearMatches.length ? Math.min(...yearMatches) : null;
-  const ageismRisk = oldest != null && oldest < 2010;
-
-  const leadership = (
-    resumeText.match(
-      /\b(led|leads?|leading|managed|mentored|owned|directed|supervised|head of|trained|training)\b/gi,
-    ) ?? []
-  ).length;
-
-  const softHits = (
-    resumeText.match(
-      /\b(communication|communicate[ds]?|collaboration|collaborat(?:ed|ion|ing)|teamwork|leadership|problem[- ]solving|stakeholder|coordinat(?:ed|ion|ing)|scrum)\b/gi,
-    ) ?? []
-  ).length;
-
-  const actionHits = (
-    resumeText.match(
-      /\b(achieved|improved|reduced|delivered|built|designed|launched|optimized|automated)\b/gi,
-    ) ?? []
-  ).length;
-
-  const credibilityFail = vague.length >= 3 || involvedCount >= 8;
-  const credibilityWarn = !credibilityFail && (vague.length > 0 || involvedCount >= 3);
-  const credibilityStatus: AtsReportCheckStatus = credibilityFail
-    ? 'fail'
-    : credibilityWarn
-      ? 'warn'
-      : 'pass';
-  const credibilityIssues = Math.max(
-    vague.length,
-    involvedCount >= 3 ? 1 : 0,
-  );
-
-  const hr: AtsReportCheck[] = [
-    {
-      id: 'hr-credibility',
-      criterionKey: 'premium',
-      label: 'Credibility',
-      status: credibilityStatus,
-      summary: statusSummary(credibilityStatus, credibilityIssues),
-      detail: credibilityFail
-        ? involvedCount >= 8
-          ? `“Involved” appears about ${involvedCount} times — duty filler without outcomes weakens credibility.`
-          : 'Some lines sound vague. Swap filler phrases for concrete outcomes.'
-        : credibilityWarn
-          ? 'Some lines sound vague. Swap filler phrases for concrete outcomes.'
-          : 'Language looks specific enough for a first HR screen.',
-      quotes:
-        involvedCount >= 3
-          ? [{ text: 'Involved in' }]
-          : vague.slice(0, 2).map((v) => ({ text: `…${v}…` })),
-    },
-    {
-      id: 'hr-interview',
-      criterionKey: 'premium',
-      label: 'Interview Risks',
-      status: result.breakdown.quantifiableAchievements.score < 50 ? 'warn' : 'pass',
-      summary:
-        result.breakdown.quantifiableAchievements.score < 50 ? '1 issue' : 'No issues',
-      detail:
-        result.breakdown.quantifiableAchievements.score < 50
-          ? 'Weak metrics can trigger follow-up questions about impact. Add numbers recruiters can probe in interviews.'
-          : 'Impact language looks interview-ready.',
-      education: 'Interviewers dig into quantified claims. Thin metrics invite hard follow-ups.',
-      emptyHint: null,
-    },
-  ];
-
-  const discrimination: AtsReportCheck[] = [
-    {
-      id: 'disc-age',
-      criterionKey: 'premium',
-      label: 'Ageism & Date Bias',
-      status: ageismRisk ? 'warn' : 'pass',
-      summary: ageismRisk ? '1 issue' : 'No issues',
-      detail: ageismRisk
-        ? `Early dates (from ${oldest}) can invite age bias. Prefer recent roles and drop ancient graduation years when possible.`
-        : 'No strong age-signal dates stood out.',
-    },
-    {
-      id: 'disc-gaps',
-      criterionKey: 'premium',
-      label: 'Employment Gaps',
-      status: 'pass',
-      summary: 'No issues',
-      detail: 'No obvious multi-year gaps detected from date tokens alone.',
-    },
-  ];
-
-  const seniority: AtsReportCheck[] = [
-    {
-      id: 'sen-leadership',
-      criterionKey: 'premium',
-      label: 'Leadership Signals',
-      status: leadership >= 2 ? 'pass' : leadership === 1 ? 'warn' : 'fail',
-      summary: leadership >= 2 ? 'No issues' : leadership === 1 ? '1 issue' : 'Needs work',
-      detail:
-        leadership >= 2
-          ? 'Leadership verbs show up in your experience.'
-          : 'Add ownership verbs (lead, led, mentored, owned, trained) if you have that experience.',
-      emptyHint: 'No ownership verbs like lead / led / mentored / owned showed up yet.',
-    },
-    {
-      id: 'sen-skill-evidence',
-      criterionKey: 'premium',
-      label: 'Skill Evidence',
-      status: criterionStatus(result.breakdown.skillsOptimization.score),
-      summary: statusSummary(criterionStatus(result.breakdown.skillsOptimization.score)),
-      detail: result.breakdown.skillsOptimization.feedback,
-      weaknessId: 'skillsOptimization',
-      emptyHint: null,
-    },
-  ];
-
-  const jd = result.jdMatch;
-  const tailoring: AtsReportCheck[] = [
-    {
-      id: 'tailor-hard',
-      criterionKey: 'jdKeywords',
-      label: 'Hard Skills',
-      status: !jd
-        ? 'warn'
-        : jd.matchScore >= 70
-          ? 'pass'
-          : jd.matchScore >= 45
-            ? 'warn'
-            : 'fail',
-      summary: !jd
-        ? 'Add a job description'
-        : jd.missing.length
-          ? `${Math.min(jd.missing.length, 5)} gaps`
-          : 'No issues',
-      detail: !jd
-        ? 'Paste a job description to unlock keyword gap analysis.'
-        : jd.missing.length
-          ? `Missing from the JD: ${jd.missing.slice(0, 6).join(', ')}.`
-          : `Strong hard-skill overlap (${jd.matchScore}% match).`,
-      weaknessId: jd?.missing?.[0] ? `jd:${jd.missing[0].toLowerCase()}` : undefined,
-      emptyHint: !jd ? 'Add a job description to unlock this check.' : null,
-    },
-    {
-      id: 'tailor-soft',
-      criterionKey: 'premium',
-      label: 'Soft Skills',
-      status: softHits >= 3 ? 'pass' : softHits >= 1 ? 'warn' : 'fail',
-      summary: softHits >= 3 ? 'No issues' : softHits >= 1 ? '1 issue' : 'Needs work',
-      detail:
-        softHits >= 3
-          ? 'Soft skills appear in context.'
-          : 'Weave collaboration / communication / leadership into bullets — not only a skills list.',
-      emptyHint: 'Try naming soft skills in context (e.g. collaborated with…), not only in a list.',
-    },
-    {
-      id: 'tailor-verbs',
-      criterionKey: 'premium',
-      label: 'Action Verbs',
-      status: actionHits >= 5 ? 'pass' : actionHits >= 2 ? 'warn' : 'fail',
-      summary: actionHits >= 5 ? 'No issues' : `${Math.max(1, 5 - actionHits)} to strengthen`,
-      detail:
-        actionHits >= 5
-          ? 'Strong action-verb coverage.'
-          : 'Start more bullets with concrete verbs (built, improved, delivered).',
-      emptyHint: 'Swap duty fillers for verbs like built, improved, delivered.',
-    },
-    {
-      id: 'tailor-title',
-      criterionKey: 'premium',
-      label: 'Tailored Title',
-      status: 'warn',
-      summary: 'Review',
-      detail:
-        'Align your headline / summary title with the target role wording when you apply.',
-      emptyHint: 'Add a target JD, then mirror its title language in your headline.',
-    },
-  ];
-
-  return { hr, discrimination, seniority, tailoring };
-}
-
 export function buildAtsReport(
   result: AtsCheckResult,
   resumeText: string,
-  opts: { isPremium?: boolean } = {},
+  opts: { isPremium?: boolean; jobDescription?:string } = {},
 ): AtsReport {
   const isPremium = Boolean(opts.isPremium);
   const b = result.breakdown;
@@ -711,7 +509,6 @@ export function buildAtsReport(
   const weakDates = findWeakDateLines(resumeText);
   const formatLines = findFormatIssueLines(resumeText);
   const topLines = findTopContactLines(resumeText);
-  const parsePct = parseRatePercent(result);
   const repetitions = findRepeatedWords(resumeText);
   const spelling = findSpellingIssues(resumeText);
   const contactItems = extractContactInfo(resumeText);
@@ -732,18 +529,11 @@ export function buildAtsReport(
     {
       id: 'content-parse',
       criterionKey: 'parse',
-      label: 'ATS Parse Rate',
-      score: parsePct,
-      status: result.parseQuality === 'good' ? 'pass' : result.parseQuality === 'degraded' ? 'warn' : 'fail',
-      summary: statusSummary(
-        result.parseQuality === 'good' ? 'pass' : result.parseQuality === 'degraded' ? 'warn' : 'fail',
-      ),
-      education:
-        'An ATS reads your resume as plain text before a human sees it. If it can’t parse your file cleanly, your skills never reach the recruiter.',
-      detail:
-        result.parseWarning ??
-        `We read about ${parsePct}% of your resume clearly — a high parse rate helps ATS systems surface your skills.`,
-      passText: `We parsed ${parsePct}% of your resume cleanly (${wordCount} words extracted). ATS systems will read this file without problems.`,
+      label: 'Text extraction',
+      status: result.parseQuality === 'good' ? 'pass' : 'warn',
+      summary: wordCount+' words',
+      education: 'Compare the reading order with your file.',
+      detail: result.parseWarning ?? wordCount+' words extracted.',
     },
     {
       id: 'content-quantify',
@@ -949,10 +739,9 @@ export function buildAtsReport(
     });
   }
 
-  const premium = buildPremiumHeuristics(resumeText, result);
+  const premium = reviewExtras(resumeText,result,opts.jobDescription);
 
   const freeContentScore = avg([
-    parsePct,
     b.quantifiableAchievements.score,
     repetitionScore,
     spellingScore,
@@ -994,100 +783,11 @@ export function buildAtsReport(
       issueCount: atsChecks.filter((c) => c.status !== 'pass').length,
       checks: atsChecks,
     },
-    {
-      id: 'hr',
-      label: 'HR Red Flags',
-      tier: 'premium',
-      score: isPremium
-        ? avg(
-            premium.hr
-              .filter((c) => c.status !== 'locked')
-              .map((c) => (c.status === 'pass' ? 85 : c.status === 'warn' ? 60 : 40)),
-          )
-        : 69,
-      locked: !isPremium,
-      issueCount: isPremium ? premium.hr.filter((c) => c.status !== 'pass').length : 0,
-      checks: isPremium
-        ? premium.hr
-        : [lockedCheck('hr-cred', 'Credibility'), lockedCheck('hr-int', 'Interview Risks')],
-    },
-    {
-      id: 'discrimination',
-      label: 'Bias Signals',
-      tier: 'premium',
-      score: isPremium
-        ? avg(
-            premium.discrimination.map((c) =>
-              c.status === 'pass' ? 88 : c.status === 'warn' ? 62 : 45,
-            ),
-          )
-        : 54,
-      locked: !isPremium,
-      issueCount: isPremium
-        ? premium.discrimination.filter((c) => c.status !== 'pass').length
-        : 0,
-      checks: isPremium
-        ? premium.discrimination
-        : [
-            lockedCheck('disc-age', 'Ageism & Date Bias'),
-            lockedCheck('disc-gaps', 'Employment Gaps'),
-          ],
-    },
-    {
-      id: 'seniority',
-      label: 'Seniority',
-      tier: 'premium',
-      score: isPremium
-        ? avg(
-            premium.seniority.map((c) =>
-              c.status === 'pass' ? 82 : c.status === 'warn' ? 58 : 42,
-            ),
-          )
-        : 57,
-      locked: !isPremium,
-      issueCount: isPremium ? premium.seniority.filter((c) => c.status !== 'pass').length : 0,
-      checks: isPremium
-        ? premium.seniority
-        : [
-            lockedCheck('sen-prog', 'Career Progression'),
-            lockedCheck('sen-lead', 'Leadership Signals'),
-          ],
-    },
-    {
-      id: 'tailoring',
-      label: 'Tailoring',
-      tier: 'premium',
-      score: isPremium
-        ? result.jdMatch?.matchScore ??
-          avg(
-            premium.tailoring.map((c) =>
-              c.status === 'pass' ? 80 : c.status === 'warn' ? 55 : 40,
-            ),
-          )
-        : null,
-      locked: !isPremium,
-      issueCount: isPremium ? premium.tailoring.filter((c) => c.status !== 'pass').length : 0,
-      checks: isPremium
-        ? premium.tailoring
-        : [
-            // Shallow free teaser when JD exists — still marked locked for deep report
-            ...(result.jdMatch
-              ? [
-                  {
-                    id: 'tailor-teaser',
-                    criterionKey: 'jdKeywords' as const,
-                    label: 'Hard Skills (preview)',
-                    status: 'locked' as const,
-                    summary: `${result.jdMatch.matchScore}% match`,
-                    detail: `Free preview: ${result.jdMatch.matched.length} matched, ${result.jdMatch.missing.length} missing. Unlock Premium for full Tailoring.`,
-                  },
-                ]
-              : []),
-            lockedCheck('tailor-soft', 'Soft Skills'),
-            lockedCheck('tailor-verbs', 'Action Verbs'),
-            lockedCheck('tailor-title', 'Tailored Title'),
-          ],
-    },
+    ...(['hr','discrimination','seniority','tailoring'] as const).map((id): AtsReportCategory=>{
+      const checks = isPremium ? premium[id] : premium[id].map(c=>lockedCheck(c.id,c.label));
+      return {id,label: {hr:'Writing',discrimination:'Timeline',seniority:'Leadership',tailoring:'Job comparison'}[id],
+        tier:'premium',score:null,locked:!isPremium,issueCount:checks.filter(needsReview).length,checks};
+    }),
   ];
 
   const issueCount = categories
@@ -1097,7 +797,6 @@ export function buildAtsReport(
   return {
     overallScore: result.overallScore,
     issueCount,
-    parseRatePercent: parsePct,
     categories,
   };
 }

@@ -37,7 +37,7 @@ export function planAtsUpgrade(result: AtsCheckResult): AtsUpgradePlan {
         'Keep every employer, tool, and date exactly as in your resume',
         'Remove fluff (objectives/declarations) and tighten bullets',
         'Deduplicate Experience vs Projects',
-        'ATS-safe format — no invented metrics or locations',
+        'Use a consistent text format and preserve existing metrics',
       ],
     };
   }
@@ -50,8 +50,8 @@ export function planAtsUpgrade(result: AtsCheckResult): AtsUpgradePlan {
       summary: `Your score is ${score}/100 — AI will strengthen the weak areas (${weak.length} criteria below the bar), then fact-check the result.`,
       willDo: [
         'Rebuild into a clear ATS layout (Summary → Skills → Experience → Education)',
-        'Move project duties under the real employer; no duplicate bullets',
-        'Keep domains/tools from your resume; never invent metrics',
+        'Group project duties under the employer and remove duplicates',
+        'Keep the listed tools and original measurements',
         'Second AI pass: fact-check dates, locations, and dropped keywords',
       ],
     };
@@ -61,12 +61,12 @@ export function planAtsUpgrade(result: AtsCheckResult): AtsUpgradePlan {
     intensity: 'deep',
     creditCost: 2,
     label: 'Full ATS rebuild',
-    summary: `Your score is ${score}/100 — AI will rebuild for ATS, then run a quality/fact-check pass (aiming for a 9.5-level edit).`,
+    summary: `Your score is ${score}/100 — AI will rebuild for ATS, then run a quality/fact-check pass.`,
     willDo: [
       'Full ATS rebuild from your facts only (no invented employers/metrics)',
       'Strong experience bullets; drop school boards if you already have a degree + experience',
       'Keep real domains (e.g. e-commerce/travel) and all tools you listed',
-      'Second AI pass: truth lock + dedupe + restore any dropped signal',
+      'Check for lost details and remove repeated claims',
     ],
   };
 }

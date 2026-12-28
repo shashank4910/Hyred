@@ -358,7 +358,8 @@ describe('evidence-grounded engine', () => {
     const facts = buildFactChecks(parseResumeStructure(text), legacy);
     const gated = gateAtsChecks(facts, text);
     const report = assembleEvidenceReport(gated, legacy, text, { isPremium: false });
-    expect(report.parseRatePercent).toBeGreaterThan(50);
+    expect(report).not.toHaveProperty('parseRatePercent');
+    expect(report.categories[0].checks.find(c=>c.id==='fact-parse')?.detail).toMatch(/words|text|read/i);
     expect(report.categories.find((c) => c.id === 'content')).toBeTruthy();
   });
 
@@ -478,7 +479,8 @@ describe('evidence-grounded engine', () => {
     expect(byId(checks, 'semantic-verbs')).toBeUndefined();
 
     const skillEvidence = byId(checks, 'sen-skill-evidence');
-    expect(skillEvidence?.status).toBe('pass');
+    // Listing tools alone does not establish use at work.
+    expect(skillEvidence?.status).toBe('info');
     expect(skillEvidence?.detail.toLowerCase()).toMatch(/jira|postman|sql/);
 
     const credibility = byId(checks, 'hr-credibility');
