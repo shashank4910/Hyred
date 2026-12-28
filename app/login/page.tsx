@@ -1,6 +1,8 @@
 import { LoginForm } from './LoginForm';
 import { ToastCleanupOnLogin } from './ToastCleanupOnLogin';
 import { LegalFooterLinks } from '@/app/_components/LegalFooterLinks';
+import Link from 'next/link';
+import { ArrowLeft, FileText, ListChecks, PencilLine } from 'lucide-react';
 
 export const metadata = { title: 'Sign in' };
 
@@ -11,22 +13,33 @@ export default async function LoginPage({
 }) {
   const sp = await searchParams;
   return (
-    <div className="relative min-h-screen flex items-center justify-center px-4 bg-background overflow-hidden">
-      <div className="bg-motion-grid">
-        <div className="mg-glow" />
-        <div className="mg-pattern" />
-        <div className="mg-pattern-cross" />
-      </div>
+    <div className="grid min-h-screen bg-background lg:grid-cols-2">
       <ToastCleanupOnLogin />
-      <div className="relative z-10 w-full max-w-sm space-y-6">
-        <div className="text-center space-y-3">
-          <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-primary text-on-primary">
-            <span className="text-xl font-bold">H</span>
+      <aside className="hidden flex-col justify-between bg-primary p-12 text-white lg:flex xl:p-16">
+        <Link href="/" className="inline-flex w-fit items-center gap-2 text-2xl font-semibold tracking-tight">
+          <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#D9E69B] text-primary">H</span>Hyred
+        </Link>
+        <div className="max-w-lg">
+          <h2 className="text-5xl font-medium leading-tight tracking-[-0.05em] xl:text-6xl">Your resume workspace</h2>
+          <p className="mt-5 text-lg leading-relaxed text-[#d4e1d9]">Keep your resume, job matches and application drafts in one place.</p>
+          <div className="mt-10 divide-y divide-white/20 border-y border-white/20">
+            {[
+              { icon: FileText, text: 'Save your original resume' },
+              { icon: ListChecks, text: 'Review ATS findings' },
+              { icon: PencilLine, text: 'Edit application drafts' },
+            ].map(({ icon: Icon, text }) => <div key={text} className="flex items-center gap-3 py-4 text-sm">
+              <Icon size={18} aria-hidden />{text}
+            </div>)}
           </div>
-          <h1 className="text-headline-md font-bold text-on-surface">Hyred</h1>
-          <p className="text-body-sm text-on-surface-variant">
-            AI Career Engine — match smarter, apply faster.
-          </p>
+        </div>
+        <Link href="/" className="inline-flex w-fit items-center gap-2 text-sm text-[#d4e1d9]"><ArrowLeft size={16} /> Back to home</Link>
+      </aside>
+      <main className="flex items-center justify-center px-5 py-12 sm:px-10">
+      <div className="w-full max-w-sm space-y-6">
+        <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-primary lg:hidden"><ArrowLeft size={16} /> Hyred</Link>
+        <div>
+          <h1 className="text-3xl font-medium tracking-tight text-primary">Sign in to Hyred</h1>
+          <p className="mt-2 text-sm leading-relaxed text-on-surface-variant">Access your resume workspace or create an account.</p>
         </div>
         {sp.error?.startsWith('google_') && (
           <p role="alert" className="text-sm text-error">
@@ -40,6 +53,7 @@ export default async function LoginPage({
           <LegalFooterLinks />
         </div>
       </div>
+      </main>
     </div>
   );
 }

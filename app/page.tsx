@@ -25,7 +25,7 @@ function ResumePreview() {
   return (
     <figure className={styles.preview} aria-label="Sample resume analysis for a data analyst">
       <div className={styles.canvas}>
-        <figcaption><ScanLine aria-hidden size={16} /> Sample analysis</figcaption>
+        <figcaption><ScanLine aria-hidden size={16} /> Sample resume report</figcaption>
         <div className={styles.paper}>
           <strong>Mira Shah</strong>
           <p>Data Analyst · Bengaluru</p>
@@ -96,8 +96,8 @@ export default async function Home() {
       <main>
         <section className={styles.hero}>
           <div className={styles.intro}>
-            <h1>Make your<br />resume <em>fit.</em></h1>
-            <p>Check your resume for ATS issues, see how your experience matches the job and tailor your application with AI.</p>
+            <h1>See how your<br />resume <em>matches.</em></h1>
+            <p>Check your resume for ATS issues, compare it with a job description and refine your application with evidence from your experience.</p>
             <div className={styles.actions}>
               <Link className={styles.primary} href={checker}>Check my resume <ArrowRight aria-hidden size={20} /></Link>
               <Link className={styles.inline} href={match}>Match a job description <ArrowUpRight aria-hidden size={17} /></Link>

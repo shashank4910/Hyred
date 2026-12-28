@@ -14,8 +14,8 @@ export function continueMatch(resume:string,job:string,signIn=false,title='') {
 }
 
 export function MatchLink({resume,job}:{resume:string;job:string}) {
-  return <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-zinc-950 p-4 text-white">
+  return <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-primary">
     <span className="font-medium">See how this resume fits a specific role.</span>
-    <button type="button" className="rounded-full bg-lime-300 px-5 py-2 font-bold text-zinc-950" onClick={()=>continueMatch(resume,job)}>Match to a job →</button>
+    <button type="button" className="btn-primary" onClick={()=>continueMatch(resume,job)}>Match to a job →</button>
   </div>;
 }

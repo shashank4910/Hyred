@@ -1,4 +1,5 @@
-import { getCurrentProfile } from '@/lib/current-user';
+import { getCurrentProfile, isCurrentUserAdmin } from '@/lib/current-user';
+import { AppShell } from '@/app/(app)/_components/AppShell';
 import { ApplicationStudio } from './ApplicationStudio';
 export const dynamic='force-dynamic';
 export const metadata={
@@ -9,5 +10,8 @@ export const metadata={
 
 export default async function JobMatchPage() {
   const profile=await getCurrentProfile();
-  return <ApplicationStudio signedIn={!!profile} initial={profile?.resume_text || ''} />;
+  const studio = <ApplicationStudio signedIn={!!profile} initial={profile?.resume_text || ''} />;
+  if (!profile) return studio;
+  return <AppShell profile={{ email: profile.email, full_name: profile.full_name }}
+    isAdmin={await isCurrentUserAdmin()}>{studio}</AppShell>;
 }

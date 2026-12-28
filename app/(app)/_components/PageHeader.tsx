@@ -8,9 +8,9 @@ export function PageHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-outline-variant pb-6">
       <div className="min-w-0">
-        <h1 className="font-headline text-3xl font-extrabold tracking-tight text-ink md:text-4xl">
+        <h1 className="font-headline text-3xl font-medium tracking-[-0.045em] text-primary md:text-4xl">
           {title}
         </h1>
         {description ? (

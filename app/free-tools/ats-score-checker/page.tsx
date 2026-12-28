@@ -28,21 +28,20 @@ export default function AtsScoreCheckerLandingPage() {
   };
 
   return (
-    <div className={`${styles.site} relative overflow-hidden`}>
-      <div className="bg-motion-grid" aria-hidden="true">
-        <div className="mg-glow" />
-        <div className="mg-pattern" />
-        <div className="mg-pattern-cross" />
-      </div>
+    <div className={styles.site}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       <header className={styles.header}>
         <Link href="/" className={styles.brand}><span aria-hidden>H</span>Hyred</Link>
+        <nav aria-label="Main">
+          <Link href="/free-tools/ats-score-checker" aria-current="page">ATS checker</Link>
+          <Link href="/resume-job-description-match">Job match</Link>
+        </nav>
         <button className={styles.signIn} type="submit" form="ats-sign-in">Sign in <ArrowUpRight size={17} aria-hidden /></button>
       </header>
-      <main className="bg-[#f4f8f4] px-4 pb-16 pt-10 sm:pt-16">
+      <main className="px-4 pb-16 pt-10 sm:pt-16">
         <div className="mx-auto max-w-4xl">
           <div className="mx-auto mb-8 max-w-2xl text-center">
-            <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">ATS resume score checker</h1>
+            <h1 className="text-4xl font-medium tracking-[-0.05em] sm:text-5xl">ATS resume score checker</h1>
             <p className="mt-4 text-base leading-relaxed text-[#485956] sm:text-lg">
               Upload your resume or paste the text to check how an applicant tracking system (ATS)
               might read it. Add a job description to compare keywords.
