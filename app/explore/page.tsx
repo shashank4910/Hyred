@@ -104,24 +104,36 @@ export default async function ExplorePage({
   const pageSize = 24;
   const offset = (page - 1) * pageSize;
 
-  const sb = supabaseAdmin();
+  // The legacy job board was backed by Supabase. Cloudflare production no
+  // longer provisions that database, so keep this public SEO page available
+  // with an empty state instead of throwing a server error.
+  let jobs: JobRow[] = [];
+  let count = 0;
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      const sb = supabaseAdmin();
+      let queryBuilder = sb
+        .from('jobs')
+        .select('id, title, company, location, remote, source, salary, posted_at, tags', { count: 'exact' })
+        .order('posted_at', { ascending: false })
+        .range(offset, offset + pageSize - 1);
 
-  let queryBuilder = sb
-    .from('jobs')
-    .select('id, title, company, location, remote, source, salary, posted_at, tags', { count: 'exact' })
-    .order('posted_at', { ascending: false })
-    .range(offset, offset + pageSize - 1);
+      if (query) {
+        queryBuilder = queryBuilder.or(
+          `title.ilike.%${query}%,company.ilike.%${query}%,description.ilike.%${query}%`,
+        );
+      }
+      if (source) {
+        queryBuilder = queryBuilder.eq('source', source);
+      }
 
-  if (query) {
-    queryBuilder = queryBuilder.or(
-      `title.ilike.%${query}%,company.ilike.%${query}%,description.ilike.%${query}%`,
-    );
+      const result = await queryBuilder;
+      jobs = (result.data ?? []) as JobRow[];
+      count = result.count ?? 0;
+    } catch {
+      // Keep the page renderable while the old job-board backend is retired.
+    }
   }
-  if (source) {
-    queryBuilder = queryBuilder.eq('source', source);
-  }
-
-  const { data: jobs, count } = await queryBuilder;
   const totalPages = Math.ceil((count ?? 0) / pageSize);
 
   const structuredData = {
