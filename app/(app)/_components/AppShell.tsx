@@ -88,7 +88,7 @@ export function AppShell({
   const activeHref = nav.find((item) => isActive(item.href))?.href ?? '/';
 
   return (
-    <div className="min-h-screen overflow-hidden bg-background text-on-surface">
+    <div className="relative min-h-screen overflow-hidden bg-background text-on-surface">
       <div className="bg-motion-grid" aria-hidden="true">
         <div className="mg-glow" />
         <div className="mg-pattern" />
@@ -198,7 +198,7 @@ export function AppShell({
       </nav>
 
 
-      <main className={'relative z-0 mx-auto w-full min-w-0 max-w-[1440px] px-4 sm:px-6 lg:px-8 lg:pb-12 '+(onAtsChecker?'py-6':'pb-28 pt-24 lg:pt-36')}>
+      <main className={'relative z-10 mx-auto w-full min-w-0 max-w-[1440px] px-4 sm:px-6 lg:px-8 lg:pb-12 '+(onAtsChecker?'py-6':'pb-28 pt-24 lg:pt-36')}>
         {children}
       </main>
     </div>
