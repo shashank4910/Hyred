@@ -2,7 +2,7 @@ import { compareDraft } from '@/lib/ats-changes';
 import type { AtsCheckResult } from '@/lib/ats-checker';
 import { buildFactChecks } from '@/lib/ats-fact-checks';
 import { parseResumeStructure } from '@/lib/ats-resume-parse';
-import { needsReview } from '@/lib/ats-review';
+import { finishReview, needsReview, timeline } from '@/lib/ats-review';
 
 export function DraftSummary({
   original,
@@ -16,7 +16,12 @@ export function DraftSummary({
   before: AtsCheckResult;
 }) {
   const edits = compareDraft(original, draft);
-  const checks = buildFactChecks(parseResumeStructure(draft), result).filter(needsReview);
+  const facts = buildFactChecks(parseResumeStructure(draft), result);
+  const report = finishReview([{
+    id: 'content', label: 'Structure', tier: 'free', locked: false, issueCount: 0, score: null,
+    checks: [...facts, timeline(draft)],
+  }], result, draft);
+  const checks = report.categories.flatMap((c) => c.checks).filter(needsReview);
   const names = {
     sectionStructure: 'Sections',
     contactInfo: 'Contact',
@@ -38,7 +43,7 @@ export function DraftSummary({
           ? 'The original text is unchanged.'
           : edits.layout
             ? 'The same words appear in the same order.'
-            : edits.added + ' words added · ' + edits.removed + ' removed, excluding moved words.'}{' '}
+            : edits.added + (edits.added === 1 ? ' word added · ' : ' words added · ') + edits.removed + ' removed, excluding moved words.'}{' '}
         Template styling does not affect the text score.
       </p>
       {scores.length > 0 && (
@@ -80,7 +85,7 @@ export function DraftSummary({
           </div>
         </details>
       )}
-      <h4 className="font-bold">Remaining structural checks</h4>
+      <h4 className="font-bold">Remaining checks</h4>
       {checks.length ? (
         checks.map((c) => (
           <p key={c.id}>
@@ -89,7 +94,7 @@ export function DraftSummary({
           </p>
         ))
       ) : (
-        <p>No structural concerns flagged. Verify facts and reading order in the PDF.</p>
+        <p>No further issues in this text check. Verify facts and reading order in the PDF.</p>
       )}
     </div>
   );

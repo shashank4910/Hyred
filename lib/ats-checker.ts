@@ -980,65 +980,27 @@ function scoreLengthReadability(text: string): CriterionResult {
   const lineCount = lines.filter((l) => l.trim()).length;
   const bulletCount = findBulletLines(lines).length;
   const sectionCount = findSectionHeaders(lines).length;
-  const conciseButComplete =
-    wordCount >= 180 && wordCount < 400 && bulletCount >= 5 && sectionCount >= 4;
-
-  let score = 0;
-  const issues: string[] = [];
-  const good: string[] = [];
-
-  // Word count bands — ideal 350–1400; concise 180–349 OK when structure is strong.
-  if (wordCount >= 350 && wordCount <= 1400) {
-    score += 50;
-    good.push(`Resume length falls within the review range.`);
-  } else if (wordCount >= 250 && wordCount < 350) {
-    score += conciseButComplete ? 45 : 38;
-    if (conciseButComplete) {
-      good.push(`Concise resume (~${wordCount} words) with solid structure — length is fine.`);
-    } else {
-      issues.push(`A bit short (~${wordCount} words). Consider adding one more role or project.`);
-    }
-  } else if (wordCount >= 180 && wordCount < 250) {
-    score += conciseButComplete ? 42 : 32;
-    if (conciseButComplete) {
-      good.push(`Concise resume (~${wordCount} words) with solid structure — length is fine.`);
-    } else {
-      issues.push(`On the shorter side (~${wordCount} words) but acceptable for early-career.`);
-    }
-  } else if (wordCount > 1400 && wordCount <= 1700) {
-    score += Math.round(50 - (wordCount - 1400) / 15);
-    issues.push(`Slightly long (~${wordCount} words). Consider tightening to 2 pages if possible.`);
-  } else if (wordCount < 180) {
-    score += 15;
-    issues.push(`Very short (~${wordCount} words). ATS needs more content to match against.`);
-  } else {
-    score += Math.max(15, Math.round(30 - (wordCount - 1700) / 15));
-    issues.push(`Very long (~${wordCount} words). Trim repeated responsibilities first.`);
-  }
-
-  // Line density: too many short lines = sparse content
-  // Exception: entry-level / concise resumes (<400 words) naturally have sparse sections
-  const shortLines = lines.filter((l) => l.trim() && l.trim().split(/\s+/).length < 3);
-  const shortLineRatio = lineCount > 0 ? shortLines.length / lineCount : 0;
-
-  if (wordCount >= 400 && shortLineRatio > 0.4) {
-    score -= 15;
-    issues.push('High number of short/sparse lines. Consider consolidating.');
-  } else if (wordCount >= 400 && shortLineRatio > 0.2) {
-    score -= 5;
-  } else if (wordCount >= 400) {
-    score += 10;
-    good.push('Good content density.');
-  }
-
-  score = Math.max(0, Math.min(100, score));
-
+  const concise = bulletCount >= 4 && sectionCount >= 3;
+  // Points are out of 100, like the other components of the weighted score.
+  // Taper on both sides of the range so a single word doesn't change a grade.
+  const lower = concise ? 180 : 350;
+  const deficit = Math.max(0, lower - wordCount);
+  const excess = Math.max(0, wordCount - 1400);
+  const density = lines.filter((l) => l.trim() && l.trim().split(/\s+/).length < 3).length /
+    Math.max(1, lineCount);
+  const sparse = Math.min(1, Math.max(0, (wordCount - 350) / 100)) *
+    Math.min(20, Math.max(0, (density - 0.2) * 75));
+  const score = Math.max(0, Math.round(100 - (deficit / lower) * 100 - excess / 10 - sparse));
   return {
     score,
     weight: 10,
-    feedback: score >= 80
-      ? 'Length and density look right for ATS screening.'
-      : tipFromIssues(issues, 'Aim for a focused 1–2 page resume with clear sections.', 1),
+    feedback: excess > 0
+      ? 'Shorten older roles first. Combine repeated duties and keep distinct outcomes.'
+      : deficit > 0 && score < 80
+        ? 'Add the purpose and outcome of a recent project if this is the whole resume.'
+        : sparse > 10
+          ? 'Check the reading order for broken lines before editing the text.'
+          : 'Keep recent achievements and remove repeated tasks before cutting examples of results.',
   };
 }
 
@@ -1335,16 +1297,16 @@ function analyzeFileHints(
 
   if (isDocx) {
     formatQuality = 'best';
-    formatAdvice = '.docx is the most ATS-compatible format — excellent choice.';
+    formatAdvice = 'Extracted text from a .docx file. Compare the reading order with the original.';
   } else if (isTxt) {
     formatQuality = 'good';
-    formatAdvice = '.txt works but lacks formatting. Consider .docx for better ATS parsing.';
+    formatAdvice = 'Plain .txt file. Only the text and line breaks are available.';
   } else if (isPdf && mightBeScanned) {
     formatQuality = 'poor';
-    formatAdvice = 'This PDF appears to be a scanned/image PDF. ATS parsers (Workday, SuccessFactors, Bullhorn) struggle with scanned PDFs. Use a text-based PDF or .docx instead.';
+    formatAdvice = 'Very little text was extracted from the PDF. Check for image-only pages and export a searchable copy.';
   } else if (isPdf) {
     formatQuality = 'good';
-    formatAdvice = 'Text-based PDF is good, but .docx is slightly more reliable for ATS parsing across all platforms.';
+    formatAdvice = 'PDF upload. Check the page counts and reading order against the original.';
   } else {
     formatQuality = 'unknown';
     formatAdvice = 'Unknown file format. For best ATS compatibility, use .docx.';

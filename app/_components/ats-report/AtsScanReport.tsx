@@ -189,7 +189,7 @@ export function AtsScanReport({
               Some content may be missing. The score only covers the text we could read.
             </p>
           )}
-          {!guest && !report.semantic && (
+          {!guest && !incomplete && !report.semantic && (
             <p className="mt-2 text-sm">AI feedback was unavailable for this scan.</p>
           )}
           <ScoreDetails result={result} />
@@ -262,15 +262,24 @@ export function AtsScanReport({
           {!!skipped.length && (
             <section className={card}>
               <h3 className="font-bold">Not assessed</h3>
+              {pages.includes(0) && <p className="mt-2 text-sm">These checks need readable text on every page.</p>}
               {skipped.map((c) => (
                 <p key={c.id} className="mt-2 text-sm leading-6">
                   <strong>{c.label}. </strong>
-                  {c.detail}
+                  {c.detail !== 'Check again with all pages readable.' && c.detail}
                 </p>
               ))}
             </section>
           )}
-          {guest ? (
+          {pages.includes(0) ? (
+            <section className={card}>
+              <h3 className="font-bold">Check the missing pages first</h3>
+              <p className="my-2 text-sm">AI review and editing are paused to avoid leaving out experience.
+                Export a searchable PDF or remove blank pages, then check again.</p>
+              <button type="button" className={button} onClick={onReset}>Choose another file</button>
+              {guest && <button type="submit" form="ats-sign-in" className={button}>Sign in to keep reviewing</button>}
+            </section>
+          ) : guest ? (
             <section className={card}>
               <p className="mb-3 text-sm leading-6">
                 Sign in for AI feedback and a job comparison. This draft stays available for 30 minutes.
