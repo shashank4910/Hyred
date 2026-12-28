@@ -19,9 +19,13 @@ import {
   Shield,
 } from 'lucide-react';
 import type { AtsCheckResult } from '@/lib/ats-checker';
+import {copyReview} from '@/lib/ats-review';
 import type { AtsReport } from '@/lib/ats-report';
 import { blobUrlToDataUrl, writeAtsFixSession } from '@/lib/ats-fix-session';
+import { takeScan } from '@/lib/ats-signin';
+import { sourceFromUpload, type SourceFile } from '@/app/_components/ats-report/ResumeSource';
 import { AtsScanReport } from '@/app/_components/ats-report/AtsScanReport';
+import { MatchLink } from '@/app/_components/MatchLink';
 import { PageHeader } from '../_components/PageHeader';
 
 /* ------------------------------------------------------------------ */
@@ -171,9 +175,10 @@ export default function AtsCheckerPage() {
   const [error, setError] = useState<string | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
   // Original uploaded file so Fix Studio can show the real CV, not a re-render.
-  const [originalFile, setOriginalFile] = useState<
-    { url: string; kind: 'pdf' | 'image' } | null
-  >(null);
+  const [originalFile, setOriginalFile] = useState<SourceFile | null>(null);
+  useEffect(() => () => {
+    if (originalFile?.url.startsWith('blob:')) URL.revokeObjectURL(originalFile.url);
+  }, [originalFile]);
   const [dragOver, setDragOver] = useState(false);
   const [copied, setCopied] = useState(false);
   const [openingFix, setOpeningFix] = useState(false);
@@ -191,6 +196,7 @@ export default function AtsCheckerPage() {
   const [completedMilestones, setCompletedMilestones] = useState<number[]>([]);
   const [milestonesDone, setMilestonesDone] = useState(false);
   const [resumeWordCount, setResumeWordCount] = useState(0);
+  const [restored, setRestored] = useState(false);
 
   // Load history on mount
   useEffect(() => {
@@ -216,14 +222,14 @@ export default function AtsCheckerPage() {
 
   // ── Check handler ─────────────────────────────────────────────
 
-  const handleCheck = useCallback(async (text: string, file?: File, jd?: string) => {
+  const handleCheck = useCallback(async (text: string, file?: File, jd?: string, sourceName?: string) => {
     setView('loading');
     setError(null);
 
     try {
       let payload: BodyInit;
       let headers: Record<string, string> = {};
-      let displayFilename: string | null = file?.name ?? null;
+      const displayFilename = file?.name ?? sourceName ?? null;
 
       if (file) {
         const form = new FormData();
@@ -270,6 +276,36 @@ export default function AtsCheckerPage() {
     }
   }, []);
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const token = url.searchParams.get('scan');
+    if (!token) return;
+    url.searchParams.delete('scan');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    let draft;
+    try { draft = takeScan(sessionStorage, token); } catch { draft = null; }
+    if (!draft) {
+      setError('The temporary resume is no longer available in this tab. Please upload or paste it again.');
+      return;
+    }
+    setResumeText(draft.resume);
+    setJobDescriptionText(draft.job);
+    setShowJdInput(true);
+    setIntakeMode('paste');
+    setFilename(draft.filename || null);
+    setResumeWordCount(draft.resume.trim().split(/\s+/).length);
+    if (draft.pdf) setOriginalFile({url: draft.pdf, kind: 'pdf'});
+    if (draft.docx) setOriginalFile({url: draft.docx, kind: 'docx'});
+    setRestored(true);
+    if (draft.checked) {
+      const url=draft.pdf||draft.docx;
+      if(url && draft.filename && /^data:.*;base64,/.test(url)){
+        const bytes=Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0));
+        void handleCheck(draft.resume,new File([bytes],draft.filename,{type:draft.pdf?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),draft.job,draft.filename);
+      } else void handleCheck(draft.resume,undefined,draft.job,draft.filename);
+    }
+  }, [handleCheck]);
+
   // ── File handlers ─────────────────────────────────────────────
 
   const handleFile = useCallback(async (file: File) => {
@@ -281,14 +317,7 @@ export default function AtsCheckerPage() {
     setResumeWordCount(500);
     setFilename(file.name);
     // Keep a viewable copy of the real document for the Original preview.
-    setOriginalFile((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url);
-      const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
-      const isImage = file.type.startsWith('image/');
-      if (isPdf) return { url: URL.createObjectURL(file), kind: 'pdf' };
-      if (isImage) return { url: URL.createObjectURL(file), kind: 'image' };
-      return null; // doc/docx/txt have no faithful client render
-    });
+    setOriginalFile(sourceFromUpload(file));
     handleCheck(undefined as unknown as string, file, jobDescriptionText);
   }, [handleCheck, jobDescriptionText]);
 
@@ -320,6 +349,7 @@ export default function AtsCheckerPage() {
     }
     setError(null);
     const wc = resumeText.trim().split(/\s+/).filter(Boolean).length;
+    setOriginalFile(null);
     setResumeWordCount(wc);
     handleCheck(resumeText, undefined, jobDescriptionText);
   }, [resumeText, jobDescriptionText, handleCheck]);
@@ -338,16 +368,14 @@ export default function AtsCheckerPage() {
   // ── Reset ──────────────────────────────────────────────────────
 
   const handleReset = useCallback(() => {
+    setRestored(false);
     setView('input');
     setResult(null);
     setServerReport(null);
     setStudioResume('');
     setError(null);
     setFilename(null);
-    setOriginalFile((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url);
-      return null;
-    });
+    setOriginalFile(null);
     setCopied(false);
   }, []);
 
@@ -355,24 +383,8 @@ export default function AtsCheckerPage() {
 
   const copyResults = useCallback(() => {
     if (!result) return;
-    const text = [
-      `ATS Resume Score: ${result.overallScore}/100`,
-      '',
-      'Breakdown:',
-      ...BREAKDOWN_COPY_LABELS.map((c) => {
-        const cr = result.breakdown[c.key];
-        return `  ${c.label}: ${cr.score}/100 - ${cr.feedback}`;
-      }),
-      '',
-      'Top Improvements:',
-      ...result.topImprovements.map((imp, i) => `  ${i + 1}. ${imp}`),
-      '',
-      ...(result.jdMatch ? [
-        `JD Keyword Match: ${result.jdMatch.matchScore}%`,
-        `Matched: ${result.jdMatch.matched.length} keywords`,
-        `Missing: ${result.jdMatch.missing.length} keywords`,
-      ] : []),
-    ].join('\n');
+    if(!serverReport)return;
+    const text=copyReview(serverReport);
 
     const copyToClipboard = async (txt: string) => {
       try {
@@ -393,7 +405,7 @@ export default function AtsCheckerPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
-  }, [result]);
+  }, [result,serverReport]);
 
   // ── Milestone config ──────────────────────────────────────────
 
@@ -579,7 +591,7 @@ export default function AtsCheckerPage() {
     setOpeningFix(true);
     try {
       let originalFileDataUrl: string | null = null;
-      let originalFileKind: 'pdf' | 'image' | null = null;
+      let originalFileKind: SourceFile['kind'] | null = null;
       if (originalFile) {
         originalFileDataUrl = await blobUrlToDataUrl(originalFile.url);
         originalFileKind = originalFileDataUrl ? originalFile.kind : null;
@@ -925,7 +937,17 @@ export default function AtsCheckerPage() {
       {/* ── RESULTS VIEW ───────────────────────────────────────── */}
       {view === 'results' && result && (
         <div ref={resultRef}>
+          {restored && (
+            <details className="mb-4 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-4">
+              <summary className="cursor-pointer font-semibold">View your resume from before sign-in</summary>
+              <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words font-sans text-sm">{studioResume}</pre>
+              {jobDescriptionText && <><h3 className="mt-4 font-bold">Job description</h3>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm">{jobDescriptionText}</p></>}
+            </details>
+          )}
+          {studioResume && <MatchLink resume={studioResume} job={jobDescriptionText} />}
           <AtsScanReport
+            originalFile={originalFile}
             result={result}
             report={serverReport}
             filename={filename}

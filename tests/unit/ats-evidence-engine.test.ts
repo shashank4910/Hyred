@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { gateAtsChecks } from '@/lib/ats-consistency';
 import { buildFactChecks } from '@/lib/ats-fact-checks';
 import {
@@ -15,6 +15,23 @@ import {
   resumeContainsEvidence,
 } from '@/lib/ats-resume-parse';
 import type { AtsReportCheck } from '@/lib/ats-report';
+import { runSemanticReview } from '@/lib/ats-semantic-review';
+
+vi.mock('server-only', () => ({}));
+
+it('does not suggest invented metrics in resume bullets', async () => {
+  const source = 'Built reports for the team.';
+  const checks = await runSemanticReview(source, {
+    chatFn: async () => JSON.stringify({ checks: [{
+      id: 'semantic-impact', status: 'warn', detail: 'Add measurable results.', evidence: [source],
+      suggestions: [
+        { found: source, suggestion: 'Built reports that reduced time by 30%.' },
+        { found: source, suggestion: 'Built reports to improve team visibility.' },
+      ],
+    }] }),
+  });
+  expect(checks[0].suggestions).toEqual([{ found: source, suggestion: 'Built reports to improve team visibility.' }]);
+});
 
 const fixture = (name: string) =>
   readFileSync(join(process.cwd(), 'tests/fixtures/ats-resumes', name), 'utf8');
@@ -161,9 +178,9 @@ describe('ats-resume-parse', () => {
     expect(essential?.foundItems?.find((f) => f.label === 'Skills')?.ok).toBe(true);
     expect(essential?.foundItems?.find((f) => f.label === 'Summary')?.ok).toBe(true);
     expect(essential?.foundItems?.find((f) => f.label === 'Education')?.ok).toBe(false);
-    expect(essential?.detail).toMatch(/Missing required sections: Education/);
+    expect(essential?.detail).toMatch(/Could not identify these section headings — Education/);
     expect(essential?.detail).toMatch(/Skills/);
-    expect(essential?.detail).not.toMatch(/Missing required sections: Education, Skills/i);
+    expect(essential?.detail).not.toMatch(/Could not identify these section headings — Education, Skills/i);
   });
 
   it('resumeContainsEvidence matches across whitespace', () => {
@@ -317,7 +334,11 @@ describe('evidence-grounded engine', () => {
     expect(byId(checks, 'semantic-skills')?.status).toBe('pass');
     expect(byId(checks, 'semantic-impact')?.status).toBe('fail');
     expect(byId(checks, 'fact-dates')?.status).toBe('pass');
-    expect(byId(checks, 'fact-contact')?.status).toBe('warn');
+    // Optional LinkedIn and location fields do not invalidate usable contact details.
+    expect(byId(checks, 'fact-contact')?.status).toBe('pass');
+    expect(byId(checks, 'fact-contact')?.foundItems?.filter(f=>f.ok).map(f=>f.label)).toEqual(
+      expect.arrayContaining(['Phone number','Email address']),
+    );
 
     // Every fail/warn on fact/semantic checks must have grounded evidence or failed foundItems
     for (const c of checks) {
@@ -341,7 +362,8 @@ describe('evidence-grounded engine', () => {
     const facts = buildFactChecks(parseResumeStructure(text), legacy);
     const gated = gateAtsChecks(facts, text);
     const report = assembleEvidenceReport(gated, legacy, text, { isPremium: false });
-    expect(report.parseRatePercent).toBeGreaterThan(50);
+    expect(report).not.toHaveProperty('parseRatePercent');
+    expect(report.categories[0].checks.find(c=>c.id==='fact-parse')?.detail).toMatch(/words|text|read/i);
     expect(report.categories.find((c) => c.id === 'content')).toBeTruthy();
   });
 
@@ -461,7 +483,8 @@ describe('evidence-grounded engine', () => {
     expect(byId(checks, 'semantic-verbs')).toBeUndefined();
 
     const skillEvidence = byId(checks, 'sen-skill-evidence');
-    expect(skillEvidence?.status).toBe('pass');
+    // Listing tools alone does not establish use at work.
+    expect(skillEvidence?.status).toBe('info');
     expect(skillEvidence?.detail.toLowerCase()).toMatch(/jira|postman|sql/);
 
     const credibility = byId(checks, 'hr-credibility');

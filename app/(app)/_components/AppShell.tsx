@@ -34,6 +34,7 @@ const NAV: {
   { href: '/onboarding', label: 'My Resume', short: 'Resume', icon: FileText },
   { href: '/apply-profile', label: 'Apply profile', short: 'Apply', icon: UserRound },
   { href: '/ats-checker', label: 'ATS Checker', short: 'ATS', icon: Search },
+  { href: '/resume-job-description-match', label: 'Job match', short: 'Match', icon: FileText },
   { href: '/settings', label: 'Settings', short: 'Settings', icon: Settings },
   { href: '/admin', label: 'Admin', short: 'Admin', icon: Shield, admin: true },
 ];
@@ -87,13 +88,13 @@ export function AppShell({
   const activeHref = nav.find((item) => isActive(item.href))?.href ?? '/';
 
   return (
-    <div className="relative min-h-screen bg-background text-on-surface overflow-hidden">
-      <div className="bg-motion-grid">
+    <div className="min-h-screen overflow-hidden bg-background text-on-surface">
+      <div className="bg-motion-grid" aria-hidden="true">
         <div className="mg-glow" />
         <div className="mg-pattern" />
         <div className="mg-pattern-cross" />
       </div>
-      <header className="fixed inset-x-3 top-3 z-[60] flex flex-col gap-2 rounded-full bg-white px-3 py-2 shadow-card sm:inset-x-6 sm:px-4 lg:rounded-[32px]">
+      <header className={(onAtsChecker?'relative mx-3 mt-3 sm:mx-6 ':'fixed inset-x-3 top-3 sm:inset-x-6 ')+'z-[60] flex flex-col gap-2 rounded-full bg-white px-3 py-2 shadow-card sm:px-4 lg:rounded-[32px]'}>
         <div className="flex items-center gap-3">
           <Link href="/" className="flex shrink-0 items-center gap-2.5 pl-1">
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary">
@@ -175,7 +176,7 @@ export function AppShell({
       </header>
 
       <nav
-        className="fixed inset-x-3 bottom-3 z-50 flex items-center gap-1 overflow-x-auto rounded-full bg-white p-1.5 shadow-elevated [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
+        className={(onAtsChecker?'relative mx-3 mt-2 ':'fixed inset-x-3 bottom-3 ')+'z-50 flex items-center gap-1 overflow-x-auto rounded-full bg-white p-1.5 shadow-elevated [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden'}
         aria-label="App"
       >
         {nav.map(({ href, short, icon: Icon }) => {
@@ -197,7 +198,7 @@ export function AppShell({
       </nav>
 
 
-      <main className="relative z-10 mx-auto w-full min-w-0 max-w-[1440px] px-4 pb-28 pt-24 sm:px-6 lg:px-8 lg:pb-12 lg:pt-36">
+      <main className={'relative z-0 mx-auto w-full min-w-0 max-w-[1440px] px-4 sm:px-6 lg:px-8 lg:pb-12 '+(onAtsChecker?'py-6':'pb-28 pt-24 lg:pt-36')}>
         {children}
       </main>
     </div>

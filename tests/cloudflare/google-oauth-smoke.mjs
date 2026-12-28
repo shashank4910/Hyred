@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+
+const origin = process.argv[2] || 'https://www.hyred.in';
+const start = await fetch(origin + '/auth/google?next=%2Fats-checker', { redirect: 'manual' });
+assert.equal(start.status, 307);
+const google = new URL(start.headers.get('location'));
+assert.equal(google.hostname, 'accounts.google.com');
+assert.equal(google.searchParams.get('redirect_uri'), origin + '/auth/google/callback');
+const state = google.searchParams.get('state');
+const cookie = start.headers.getSetCookie().find(c => c.startsWith('hyred_google_state='));
+assert.ok(state && cookie);
+assert.match(cookie, /HttpOnly/i);
+assert.match(cookie, /SameSite=lax/i);
+const callback = origin + '/auth/google/callback?' + new URLSearchParams({ state, code: 'invalid-test-code' });
+const rejected = await fetch(callback, { redirect: 'manual' });
+assert.equal(rejected.status, 307);
+assert.equal(new URL(rejected.headers.get('location')).searchParams.get('error'), 'google_state_expired');
+const exchange = await fetch(callback, { redirect: 'manual', headers: { cookie: cookie.split(';')[0] } });
+assert.equal(exchange.status, 307);
+assert.equal(new URL(exchange.headers.get('location')).searchParams.get('error'), 'google_token_failed');
+const replay = await fetch(callback, { redirect: 'manual', headers: { cookie: cookie.split(';')[0] } });
+assert.equal(replay.status, 307);
+assert.equal(new URL(replay.headers.get('location')).searchParams.get('error'), 'google_state_expired');
+console.log('Google authorization, browser state, rejected token exchange and replay protection passed');

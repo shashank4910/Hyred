@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server';
 import { cloudStorage, type ResumeDatabase } from './cloudflare';
 
 export const SESSION_COOKIE = 'hyred_session';
-const PASSWORD_ITERATIONS = 120_000;
+// Cloudflare Workers limits Web Crypto PBKDF2 to 100,000 iterations.
+const PASSWORD_ITERATIONS = 100_000;
 const SESSION_DAYS = 30;
 
 export type AuthUser = {

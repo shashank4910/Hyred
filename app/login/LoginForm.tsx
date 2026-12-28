@@ -45,7 +45,7 @@ export function LoginForm({ next }: { next?: string }) {
   const [acceptedLegal, setAcceptedLegal] = useState(false);
 
   const safeNext = next && next.startsWith('/') ? next : '/';
-  const googleAuthEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true';
+  const googleAuthEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED !== 'false';
 
   function requireLegalConsent(): boolean {
     if (mode === 'signin') return true;
@@ -71,6 +71,11 @@ export function LoginForm({ next }: { next?: string }) {
       });
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? 'Authentication failed.');
+      if (safeNext.startsWith('/ats-checker?scan=')) {
+        // Mount the checker once with the new session, just as the Google callback does.
+        window.location.replace(safeNext);
+        return;
+      }
       router.push(safeNext);
       router.refresh();
     } catch (e) {

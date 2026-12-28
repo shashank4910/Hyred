@@ -20,6 +20,7 @@ export const maxDuration = 60;
  */
 export async function POST(req: NextRequest) {
   const contentType = req.headers.get('content-type') ?? '';
+  const pageWords: number[] = [];
   let resumeText: string;
   let filename: string | undefined;
   let jobDescription: string | undefined;
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
       }
       filename = file.name;
       const buffer = Buffer.from(await file.arrayBuffer());
-      resumeText = await parseResume({ buffer, filename, mimeType: file.type });
+      resumeText = await parseResume({ buffer, filename, mimeType: file.type, pageWords });
       jobDescription = (form.get('job_description') as string | undefined) || undefined;
       const eng = form.get('engine');
       if (eng === 'structural' || eng === 'hybrid') engineOverride = eng;
@@ -100,6 +101,7 @@ export async function POST(req: NextRequest) {
   const evidence = await runEvidenceGroundedAts(resumeText, {
     filename,
     jobDescription,
+    pageWords,
     profileId: profile?.id,
     mode,
   });

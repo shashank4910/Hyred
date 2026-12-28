@@ -12,6 +12,7 @@ export async function parseResume(args: {
   buffer: Buffer;
   filename: string;
   mimeType?: string;
+  pageWords?: number[];
 }): Promise<string> {
   const lower = args.filename.toLowerCase();
   const mime = args.mimeType ?? '';
@@ -21,7 +22,7 @@ export async function parseResume(args: {
     mime === 'application/pdf' ||
     isPdfBuffer(args.buffer)
   ) {
-    return await parsePdfBuffer(args.buffer);
+    return await parsePdfBuffer(args.buffer, args.pageWords);
   }
 
   if (
@@ -59,11 +60,29 @@ function isPdfBuffer(buffer: Buffer): boolean {
  * Primary: pdf-parse-fork. Fallback: unpdf (modern pdf.js) for PDFs that
  * trip "bad XRef entry" / "Illegal character" on the older parser.
  */
-async function parsePdfBuffer(buffer: Buffer): Promise<string> {
+async function parsePdfBuffer(buffer: Buffer, pageWords?: number[]): Promise<string> {
   try {
-    const result = await pdfParse(buffer);
+    // Collect counts during the same extraction used for scoring. Missing pages
+    // stay at zero even when the PDF library skips a failed render.
+    const counts: number[] = [];
+    const result = await pdfParse(buffer, pageWords ? {
+      async pagerender(page: {pageNumber: number; getTextContent(): Promise<{items: Array<{str:string;transform:number[]}>}>}) {
+        let lastY: number | undefined;
+        let content = '';
+        for (const item of (await page.getTextContent()).items) {
+          if (lastY !== undefined && item.transform[5] !== lastY) content += '\n';
+          content += item.str;
+          lastY = item.transform[5];
+        }
+        counts[page.pageNumber - 1] = content.match(/\S+/g)?.length ?? 0;
+        return content;
+      },
+    } : undefined);
     const text = cleanWhitespace(result.text ?? '');
-    if (text.length >= 50) return text;
+    if (text.length >= 50) {
+      if (pageWords) for (let i=0; i<result.numpages; i++) pageWords.push(counts[i] ?? 0);
+      return text;
+    }
   } catch (e) {
     console.warn(
       '[resume] pdf-parse-fork failed, trying unpdf:',
@@ -71,7 +90,7 @@ async function parsePdfBuffer(buffer: Buffer): Promise<string> {
     );
   }
 
-  const text = await extractPdfTextWithUnpdf(buffer);
+  const text = await extractPdfTextWithUnpdf(buffer, pageWords);
   if (text.length < 50) {
     throw new Error(
       'Could not read enough text from this PDF. If it is a scanned/image PDF, export a text PDF or .docx and try again.',
@@ -80,9 +99,12 @@ async function parsePdfBuffer(buffer: Buffer): Promise<string> {
   return text;
 }
 
-async function extractPdfTextWithUnpdf(buffer: Buffer): Promise<string> {
+async function extractPdfTextWithUnpdf(buffer: Buffer, pageWords?: number[]): Promise<string> {
   const { extractText } = await import('unpdf');
   const result = await extractText(new Uint8Array(buffer));
+  if (pageWords && Array.isArray(result.text)) {
+    for (const page of result.text) pageWords.push(page.match(/\S+/g)?.length ?? 0);
+  }
   const raw = Array.isArray(result.text)
     ? result.text.join('\n')
     : (result.text ?? '');

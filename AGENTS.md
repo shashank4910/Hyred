@@ -112,6 +112,12 @@ How to open one section cheaply: `grep -n "<heading text>" CONTEXT.md` to get th
 
 ---
 
+## Hyred delivery rule
+
+Use the [Notion delivery board](https://app.notion.com/p/443f01fd6507815bba90f787b0a3c6e7?v=443f01fd6507814c8082000cbc219ae3) before starting any Hyred feature, fix or release. Search for an existing ticket, or create one with the phase, acceptance criteria and dependencies. Move it to In progress when work starts, then Verify when implemented. As each ticket passes, record the PR, production version, test date, actual rendered result on https://www.hyred.in and applicable limits. Mark Done only after those checks. Keep failed checks open with a next action and record any blocker. Never put secrets, private resumes or user data in tickets. If Notion is unavailable, record pending updates and reconcile when access returns.
+
+The approved scope lives on that board. Phase 1 covers HYR-01 through HYR-07 and the public homepage HYR-00. Phase 2 covers HYR-08 through HYR-14. Phase 3 covers HYR-15 through HYR-19 after demand validation. HYR-20 tracks checkout separately. Retain existing checkpoints until the owner approves replacements.
+
 ## File map of the context system
 - `AGENTS.md` (this) — router + index + rules. Auto-read by most 2026 tools.
 - `CLAUDE.md` — pointer here (Claude Code).

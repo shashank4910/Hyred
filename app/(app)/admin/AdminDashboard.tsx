@@ -7,6 +7,7 @@ import {
   Loader2, Plus, Trash2, CheckCircle2, XCircle,
 } from 'lucide-react';
 import { LlmKeysPanel } from './LlmKeysPanel';
+import { LlmMasterImport } from './LlmMasterImport';
 import { LlmActivityPanel } from './LlmActivityPanel';
 import { JobsControlPanel } from './JobsControlPanel';
 import { JobApiUsagePanel } from './JobApiUsagePanel';
@@ -233,6 +234,7 @@ export function AdminDashboard() {
 
 
       {/* === LLM KEYS & TOKEN USAGE (Primary — OpenRouter + paid OpenAI fallback) === */}
+      <LlmMasterImport />
       <LlmKeysPanel />
 
       {/* === LIVE LLM KEY ACTIVITY (which key answered each call, in real time) === */}

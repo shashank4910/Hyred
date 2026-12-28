@@ -159,7 +159,7 @@ export const RESUME_THEMES: Record<ResumeTemplateId, ResumeTheme> = {
   },
   'nursing-clean': {
     id: 'nursing-clean',
-    name: 'Nursing Clean',
+    name: 'Clean Minimal',
     blurb: 'Centered header · single column · blue rules',
     layout: 'nursing-clean',
     headerStyle: 'light',

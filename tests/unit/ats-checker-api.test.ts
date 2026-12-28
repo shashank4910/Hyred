@@ -44,6 +44,8 @@ vi.mock('@/lib/current-user', () => ({
   getCurrentProfile: vi.fn(async () => null),
 }));
 
+vi.mock('@/lib/gemini', () => ({ chat: vi.fn() }));
+vi.mock('server-only', () => ({}));
 // Import after mocks
 const { POST } = await import('@/app/api/ats-checker/route');
 

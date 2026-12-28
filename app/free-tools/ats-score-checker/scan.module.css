@@ -1,0 +1,25 @@
+.beam {
+  position:absolute;
+  inset:0 0 auto;
+  height:18%;
+  background:linear-gradient(transparent,rgba(57,207,141,.34));
+  border-bottom:2px solid #109e69;
+  animation:scan 2.4s ease-in-out infinite alternate;
+}
+.progress {
+  height:100%;
+  border-radius:inherit;
+  background:#238659;
+  transition:width 650ms cubic-bezier(.2,.7,.2,1);
+}
+.row {
+  animation:rowIn 360ms ease-out both;
+  animation-delay:var(--row-delay,0ms);
+}
+@keyframes rowIn {from{opacity:.3;transform:translateY(5px)} to{opacity:1;transform:translateY(0)}}
+@keyframes scan {from{top:-15%} to{top:81%}}
+@media(prefers-reduced-motion:reduce) {
+  .beam {display:none}
+  .progress {transition:none}
+  .row {animation:none}
+}

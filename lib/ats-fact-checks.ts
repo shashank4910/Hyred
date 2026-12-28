@@ -43,13 +43,6 @@ export function buildFactChecks(
   result: AtsCheckResult,
 ): AtsReportCheck[] {
   const checks: AtsReportCheck[] = [];
-  const parsePct =
-    result.parseQuality === 'good'
-      ? 90 + Math.min(9, Math.floor(result.overallScore / 12))
-      : result.parseQuality === 'degraded'
-        ? 55 + Math.floor(result.overallScore / 5)
-        : 25;
-
   const parseStatus: AtsReportCheck['status'] =
     result.parseQuality === 'good'
       ? 'pass'
@@ -60,16 +53,11 @@ export function buildFactChecks(
   checks.push({
     id: 'fact-parse',
     criterionKey: 'parse',
-    label: 'ATS Parse Rate',
-    score: parsePct,
+    label: 'Text extraction',
     status: parseStatus,
     summary: statusSummary(parseStatus),
-    education:
-      'An ATS reads your resume as plain text before a human sees it. If it can’t parse your file cleanly, your skills never reach the recruiter.',
-    detail:
-      result.parseWarning ??
-      `We read about ${parsePct}% of your resume clearly — a high parse rate helps ATS systems surface your skills.`,
-    passText: `We parsed ${parsePct}% of your resume cleanly (${parsed.wordCount} words extracted).`,
+    detail: result.parseWarning ?? `Extracted ${parsed.wordCount} words. Compare reading order with the original, especially across columns.`,
+    emptyHint: null,
   });
 
   // Contact — status driven by missing required fields (email + phone), LinkedIn warn
@@ -157,16 +145,13 @@ export function buildFactChecks(
   // Bullets vs prose
   const bulletStatus: AtsReportCheck['status'] =
     parsed.bulletCount >= 4 ? 'pass' : parsed.bulletCount >= 1 ? 'warn' : 'fail';
-  const bulletScore =
-    parsed.bulletCount >= 4 ? 90 : parsed.bulletCount >= 1 ? 55 : 15;
   const proseQuotes = parsed.proseDutyLines.slice(0, 3).map((t) => ({ text: t }));
 
   checks.push({
     id: 'fact-bullets',
     weaknessId: 'bulletQuality',
     criterionKey: 'bulletQuality',
-    label: 'Bullets Consistency',
-    score: bulletScore,
+    label: 'Bullet structure',
     status: bulletStatus,
     summary: statusSummary(
       bulletStatus,
@@ -185,33 +170,23 @@ export function buildFactChecks(
   });
 
   // Dates — MM/YYYY and Month YYYY both pass; only year-only tenure lines warn
-  let dateStatus: AtsReportCheck['status'] = 'pass';
-  let dateScore = 90;
-  let dateDetail = 'Your dates include months — ATS can compute experience correctly.';
+  let dateStatus: AtsReportCheck['status'] = 'info';
+  let dateDetail = 'Could not identify a dated role. Use month and year ranges for each position.';
   const dateQuotes: Array<{ text: string }> = [];
-
-  if (parsed.dateTokens.length === 0) {
+  if (parsed.yearOnlyDateLines.length) {
     dateStatus = 'warn';
-    dateScore = 50;
-    dateDetail = 'Few or no date tokens found. Add Month/Year (or MM/YYYY) on each role.';
+    dateDetail = 'These ranges show years only. For job dates, add the months if known so the duration is clear.';
+    dateQuotes.push(...parsed.yearOnlyDateLines.map((text) => ({ text })));
   } else if (parsed.hasMonthInDates) {
     dateStatus = 'pass';
-    dateScore = 90;
-    dateDetail = 'Dates use month+year (e.g. MM/YYYY or Month YYYY) — ATS can parse tenure.';
-  } else if (parsed.yearOnlyDateLines.length > 0) {
-    dateStatus = 'warn';
-    dateScore = 55;
-    dateDetail =
-      'Some tenure lines show years only. Prefer MM/YYYY or Month YYYY so ATS doesn’t under-count experience.';
-    dateQuotes.push(...parsed.yearOnlyDateLines.slice(0, 3).map((t) => ({ text: t })));
+    dateDetail = 'Found month and year dates in the extracted text.';
   }
 
   checks.push({
     id: 'fact-dates',
     weaknessId: 'dateConsistency',
     criterionKey: 'dateConsistency',
-    label: 'Dates & Links',
-    score: dateScore,
+    label: 'Date format',
     status: dateStatus,
     summary: statusSummary(dateStatus, dateQuotes.length),
     education:
@@ -223,35 +198,13 @@ export function buildFactChecks(
 
   // Length
   const wc = parsed.wordCount;
-  let lengthStatus: AtsReportCheck['status'] = 'pass';
-  let lengthScore = 85;
-  let lengthDetail = `At ${wc} words, your resume length sits in a readable range.`;
-  if (wc < 150) {
-    lengthStatus = 'fail';
-    lengthScore = 30;
-    lengthDetail = `Very short (${wc} words) — ATS may treat this as incomplete.`;
-  } else if (wc < 250) {
-    lengthStatus = 'warn';
-    lengthScore = 55;
-    lengthDetail = `Light on content (${wc} words). Aim for a focused 400–800 words for experienced roles.`;
-  } else if (wc > 1200) {
-    lengthStatus = 'warn';
-    lengthScore = 55;
-    lengthDetail = `Long (${wc} words). Tighten to 1–2 pages so recruiters finish reading.`;
-  }
-
+  const length = result.breakdown.lengthReadability;
+  const needsLengthReview = wc > 1400 || length.score < 80;
   checks.push({
-    id: 'fact-length',
-    weaknessId: 'lengthReadability',
-    criterionKey: 'lengthReadability',
-    label: 'Length & Density',
-    score: lengthScore,
-    status: lengthStatus,
-    summary: statusSummary(lengthStatus, lengthStatus === 'pass' ? 0 : 1),
-    education:
-      'Recruiters give a resume 6–8 seconds on the first pass. The right length decides whether they keep reading.',
-    detail: lengthDetail,
-    passText: lengthDetail,
+    id: 'fact-length', weaknessId: 'lengthReadability', criterionKey: 'lengthReadability',
+    label: 'Length and focus', status: needsLengthReview ? 'warn' : 'pass',
+    summary: wc + ' words', emptyHint: null,
+    detail: wc + ' words. ' + length.feedback,
   });
 
   // File format
@@ -263,7 +216,7 @@ export function buildFactChecks(
     checks.push({
       id: 'fact-file',
       criterionKey: 'formatCleanliness',
-      label: 'File Format & Size',
+      label: 'File type',
       status: fileStatus,
       summary: statusSummary(fileStatus),
       education:
@@ -283,7 +236,7 @@ export function buildFactChecks(
     id: 'fact-format',
     weaknessId: 'formatCleanliness',
     criterionKey: 'formatCleanliness',
-    label: 'Design & Format',
+    label: 'Resume layout',
     score: fmtScore,
     status: fmtStatus,
     summary: statusSummary(fmtStatus, fmtStatus === 'pass' ? 0 : 1),

@@ -1,5 +1,8 @@
 'use client';
 
+import type { CSSProperties } from 'react';
+import motion from './report-motion.module.css';
+
 function ringColor(score: number): string {
   if (score >= 80) return '#10b981';
   if (score >= 55) return '#f59e0b';
@@ -53,7 +56,8 @@ export function AtsScoreRing({
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={offset}
-          className="transition-[stroke-dashoffset] duration-700 ease-out"
+          className={`${motion.ring} transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none`}
+          style={{ '--ring-length': c, '--ring-offset': offset } as CSSProperties}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
