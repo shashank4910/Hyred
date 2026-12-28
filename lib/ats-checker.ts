@@ -1392,7 +1392,7 @@ const TECH_KEYWORDS = [
   'agile', 'scrum', 'kanban', 'waterfall', 'tdd', 'bdd',
   // Testing & Performance
   'load testing', 'performance testing', 'integration testing', 'unit testing',
-  'e2e testing', 'jmeter', 'gatling', 'k6',
+  'e2e testing', 'jmeter', 'gatling', 'k6', 'loadrunner', 'splunk', 'blazemeter', 'dynatrace', 'appdynamics',
   // Short tokens — only matched with strict word boundaries (see keywordInText)
   'go', 'r',
 ];
@@ -1461,18 +1461,10 @@ export function extractKeywords(text: string): string[] {
     }
   }
 
-  // Capitalized product/tool names: Datadog, Sentry, Tableau
-  const lower = text.toLowerCase();
-  const words = lower.split(/[\s,;()]+/);
-  for (const w of words) {
-    if (w.length >= 4 && w.length <= 20 && /^[a-z][a-z0-9]+$/.test(w)) {
-      if (found.has(w)) continue;
-      const regex = new RegExp(`\\b${escapeRegex(w)}\\b`, 'i');
-      const originalMatch = text.match(regex);
-      if (originalMatch && /^[A-Z]/.test(originalMatch[0])) {
-        found.add(w);
-      }
-    }
+  // Initial capitals are common in headings and prose. Only infer unknown
+  // product names with an internal capital, alongside the tool list above.
+  for (const product of text.match(/\b[A-Z][a-z]+[A-Z][A-Za-z0-9]+\b/g) ?? []) {
+    found.add(product.toLowerCase());
   }
 
   const acronyms = text.match(/\b[A-Z]{2,5}\b/g) || [];

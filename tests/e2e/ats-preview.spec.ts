@@ -24,6 +24,10 @@ test('free ATS scan shows real counts and renders both original PDF pages',async
   const result=await (await reply).json();
   await expect(progress).toContainText(result.stats.wordCount+' words read');
   await expect(page.getByText('Your resume report')).toBeVisible({timeout:30000});
+  expect(result.report.pageWords).toHaveLength(2);
+  expect(result.report.pageWords.every((n:number)=>n>0)).toBe(true);
+  expect(result.report).not.toHaveProperty('parseRatePercent');
+  await expect(page.getByText('How your score is calculated')).toBeVisible();
   expect(Date.now()-start).toBeGreaterThanOrEqual(10000);
   const canvas=page.getByRole('img',{name:'Uploaded PDF page 1'});
   await expect(canvas).toBeVisible({timeout:12000});

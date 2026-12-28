@@ -58,6 +58,12 @@ export function AtsCheckerWidget() {
     setResumeFile(file);
   }, []);
 
+  // A file can be selected before React attaches its change handler.
+  useEffect(() => {
+    const earlyFile = fileRef.current?.files?.[0];
+    if (earlyFile) acceptFile(earlyFile);
+  }, [acceptFile]);
+
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();

@@ -293,9 +293,34 @@ export function finishReview(
         c.status = 'warn';
         c.detail = `No text extracted on PDF page(s) ${missing.join(', ')}. Check for scans or blank pages. Export a searchable PDF before relying on this score.`;
       }
+      if ((c.id === 'semantic-sections' || c.id === 'fact-sections') && c.foundItems?.length) {
+        const missingSections = c.foundItems.filter(
+          (f) => !f.ok && ['Experience', 'Skills', 'Education'].includes(f.label),
+        );
+        c.status = missingSections.length ? 'warn' : 'pass';
+        c.detail = missingSections.length
+          ? 'Missing required sections: ' +
+            missingSections.map((f) => f.label).join(', ') +
+            '. Check the heading and reading order before adding content. Recognized: ' + c.foundItems.filter(f=>f.ok).map(f=>f.label).join(', ')
+          : 'Found the experience, skills and education sections.';
+        c.foundItems = c.foundItems.filter((f) => f.ok || missingSections.includes(f));
+        c.quotes = [];
+      }
       if (c.id === 'fact-contact') {
-        const absent=c.foundItems?.filter(item=>!item.ok).map(item=>item.label)??[];
-        c.detail=absent.length?'Could not identify '+absent.join(', ')+'. Check the original before adding anything. LinkedIn and location are optional.':'Confirm these contact details are current.';
+        const absent = c.foundItems?.filter((item) => !item.ok).map((item) => item.label) ?? [];
+        if (
+          absent.length &&
+          !absent.some((label) => ['Phone number', 'Email address'].includes(label))
+        ) {
+          c.status = 'pass';
+          c.foundItems = c.foundItems?.filter((f) => f.ok);
+        }
+        c.detail =
+          needsReview(c) && absent.length
+            ? 'Could not identify ' +
+              absent.join(', ') +
+              '. Check the original before adding anything. LinkedIn and location are optional.'
+            : 'Confirm these contact details are current.';
       }
       if (c.id === 'fact-format')
         c.detail =
