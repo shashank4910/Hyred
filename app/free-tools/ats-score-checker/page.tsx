@@ -28,7 +28,7 @@ export default function AtsScoreCheckerLandingPage() {
   };
 
   return (
-    <div className={styles.site}>
+    <div className={`${styles.site} relative overflow-hidden`}>
       <div className="bg-motion-grid" aria-hidden="true">
         <div className="mg-glow" />
         <div className="mg-pattern" />
