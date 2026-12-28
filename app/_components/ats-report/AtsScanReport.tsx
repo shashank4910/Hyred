@@ -6,6 +6,8 @@ import type { AtsReport, AtsReportCheck } from '@/lib/ats-report';
 import { needsReview } from '@/lib/ats-review';
 import { AtsScoreRing } from './AtsScoreRing';
 import { ResumeSource, type SourceFile } from './ResumeSource';
+import { dateFocus, type Passage } from '@/lib/resume-locations';
+import { Flag } from 'lucide-react';
 import motion from './report-motion.module.css';
 
 type ReportStop = { id: string; label: string };
@@ -122,7 +124,21 @@ function ScoreDetails({ result }: { result: AtsCheckResult }) {
   );
 }
 
-function Evidence({ check, select }: { check: AtsReportCheck; select: (text: string) => void }) {
+function targets(check: AtsReportCheck): (Passage & {tip?:string})[] {
+  const positive = check.status==='pass';
+  const label = check.label;
+  const quotes = (check.quotes??[]).map(({text:quote,tip})=>({
+    quote, tip, label, positive, focus:check.criterionKey==='dateConsistency'?dateFocus(quote):
+      check.suggestions?.find(s=>quote.includes(s.found))?.found
+  }));
+  return [
+    ...quotes,
+    ...(check.repetitions??[]).map(r=>({label, quote:r.word, positive})),
+    ...(check.suggestions??[]).filter(s=>!quotes.some(q=>q.focus===s.found)).map(s=>({label,quote:s.found,positive}))
+  ];
+}
+
+function Evidence({ check, select, selection }: { check: AtsReportCheck; select: (value: Passage) => void; selection?:Passage|null }) {
   return (
     <div className="mt-2 space-y-2 text-sm leading-6 text-slate-700">
       <p>{check.detail}</p>
@@ -144,15 +160,16 @@ function Evidence({ check, select }: { check: AtsReportCheck; select: (text: str
           {s.found} → {s.suggestion}
         </p>
       ))}
-      {check.quotes?.map((q, i) => (
+      {targets(check).map((q, i) => (
         <div key={i}>
           <button
             type="button"
-            onClick={() => select(q.text)}
-            className="group block w-full rounded-lg border-l-2 border-teal-600 bg-slate-50 p-3 text-left hover:bg-teal-50 focus-visible:outline-teal-700"
+            onClick={() => select(q)}
+            aria-pressed={selection?.quote===q.quote && selection.label===q.label}
+            className={'block w-full rounded-lg border-l-2 p-3 text-left focus-visible:outline-teal-700 '+(q.positive?'border-teal-600 bg-teal-50':'border-red-500 bg-slate-50 hover:bg-red-50 aria-pressed:bg-red-50')}
           >
-            <span className="block text-xs font-bold text-teal-800">Show in ATS text ↗</span>
-            {q.text}
+            <span className={'mb-1 block text-xs font-bold '+(q.positive?'text-teal-800':'text-red-800')}>Show on resume ↗</span>
+            {q.quote}
           </button>
           {q.tip && <p className="mt-1 font-medium">{q.tip}</p>}
         </div>
@@ -186,10 +203,10 @@ export function AtsScanReport({
   report?: AtsReport | null;
   guest?: boolean;
 }) {
-  const [selection, choose] = useState<{ quote: string } | null>(null);
+  const [selection, choose] = useState<Passage | null>(null);
   const [wide, setWide] = useState(false);
-  const select = (quote: string) => {
-    choose({ quote });
+  const select = (value: Passage) => {
+    choose(value);
     const panel = document.getElementById('resume-evidence-panel');
     panel?.focus({ preventScroll: true });
     panel?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
@@ -206,6 +223,8 @@ export function AtsScanReport({
   const issues = checks
     .filter(needsReview)
     .sort((a, b) => Number(b.status === 'fail') - Number(a.status === 'fail'));
+  const anchored = issues.filter(c=>targets(c).length);
+  const general = issues.filter(c=>!targets(c).length);
   const passed = checks.filter((c) => c.status === 'pass');
   const skipped = checks.filter((c) => c.status === 'info');
   const stops = [
@@ -232,7 +251,7 @@ export function AtsScanReport({
             {guest
               ? 'Your resume report'
               : incomplete
-                ? 'Check the extracted text'
+                ? 'Check for missing pages'
                 : issues.length
                   ? issues.length +
                     ' ' +
@@ -281,23 +300,28 @@ export function AtsScanReport({
           <h3 className="text-lg font-bold">Priority findings</h3>
           {issues.length === 0 && (
             <p>
-              No issues found in the checks listed below. Compare the extracted text with your original.
+              No issues found in the checks listed below.
             </p>
           )}
-          {issues.map((c, i) => (
-            <details key={c.id} id={'check-' + c.id} className={`${card} ${motion.reveal}`} style={{ '--reveal-delay': `${Math.min(i, 4) * 55}ms` } as CSSProperties} open={i < 2}>
-              <summary className="cursor-pointer font-semibold">
-                <span className="text-amber-800">{i + 1}. </span>
-                {c.label}
-                {!!c.quotes?.length && (
-                  <span className="ml-2 text-xs font-normal text-slate-500">
-                    {c.quotes.length} {c.quotes.length === 1 ? 'example' : 'examples'}
-                  </span>
-                )}
-              </summary>
-              <Evidence check={c} select={select} />
-            </details>
-          ))}
+          {anchored.map((c, i) => {
+            const first=targets(c)[0];
+            const active=selection?.label===c.label && !selection.positive;
+            return <div key={c.id} id={'check-' + c.id} className={card+' '+motion.reveal+(active?' ring-2 ring-red-300':'')} style={{ '--reveal-delay': Math.min(i, 4)*55+'ms' } as CSSProperties}>
+              <button type="button" aria-pressed={active} onClick={()=>select(first)}
+                className="flex w-full items-center gap-2 text-left font-semibold hover:text-red-800">
+                <Flag size={16} className="shrink-0 fill-red-100 text-red-600"/>
+                {c.label}<span aria-hidden className="ml-auto text-red-700">↗</span>
+              </button>
+              <Evidence check={c} select={select} selection={selection} />
+            </div>;
+          })}
+          {!!general.length && <section className={card}>
+            <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Whole resume</h4>
+            {general.map(c=><details key={c.id} id={'check-'+c.id} className="border-t border-slate-100 py-3" open={general.length===1}>
+              <summary className="cursor-pointer text-sm font-semibold">{c.label}</summary>
+              <Evidence check={c} select={select}/>
+            </details>)}
+          </section>}
           {!!report.highlights?.length && (
             <section className="rounded-2xl border border-teal-100 bg-teal-50 p-4">
               <h3 className="font-bold text-teal-950">Results worth keeping</h3>
@@ -310,7 +334,7 @@ export function AtsScanReport({
                   key={t}
                   type="button"
                   className="block w-full border-t border-teal-200 py-2 text-left text-sm leading-6 hover:underline"
-                  onClick={() => select(t)}
+                  onClick={() => select({quote:t,label:'Result worth keeping',positive:true})}
                 >
                   {t} ↗
                 </button>
@@ -394,6 +418,7 @@ export function AtsScanReport({
             filename={filename}
             text={studioResume}
             selection={selection}
+            clear={()=>choose(null)}
           />
         </div>
       </div>

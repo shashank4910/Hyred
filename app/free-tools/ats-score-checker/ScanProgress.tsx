@@ -28,7 +28,7 @@ export function ScanProgress({filename,review}:{filename?:string;review:Review|n
     <div className="grid sm:grid-cols-[42%_1fr]">
       <div className="relative overflow-hidden bg-[#102824] px-6 pt-6 sm:p-9">
         <div aria-hidden className="relative mx-auto h-40 max-w-64 overflow-hidden rounded-t-lg bg-white px-5 py-5 shadow-xl sm:h-80 sm:rounded-lg">
-          {review ? <div className="whitespace-pre-wrap break-words text-[8px] leading-relaxed text-slate-600">
+          {review && !filename ? <div className="whitespace-pre-wrap break-words text-[8px] leading-relaxed text-slate-600">
             {review.text.slice(0,1800)}
           </div>:<FileSearch size={42} className="mx-auto mt-9 text-slate-400"/>}
           <span className={styles.beam}/>
@@ -37,7 +37,7 @@ export function ScanProgress({filename,review}:{filename?:string;review:Review|n
       <div className="flex min-w-0 flex-col justify-center p-6 sm:p-9">
         <p className="mb-1 truncate text-xs font-semibold text-[#22705b]">{filename||'Pasted resume'}</p>
         <h2 className="text-2xl font-bold tracking-tight text-slate-950">{review?'What the scanner found':'Reading your resume'}</h2>
-        {review && <p className="mt-1 text-xs text-slate-500">Reviewing the extracted text and scan findings.</p>}
+        {review && <p className="mt-1 text-xs text-slate-500">Checking your resume for issues.</p>}
         <div role="status" className="sr-only">{review?rows[step].join('. '):'Waiting for your scan results'}</div>
         {review ? <>
           <ol className="my-5 space-y-4">

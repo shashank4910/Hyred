@@ -43,6 +43,14 @@ test('free ATS scan shows real counts and renders both original PDF pages',async
     return page.getByRole('img',{name:'Uploaded PDF page 2'})
       .evaluate((c:HTMLCanvasElement)=>[...c.getContext('2d')!.getImageData(10,10,1,1).data]);
   }
-  await page.getByRole('button',{name:'ATS text',exact:true}).click();
-  await expect(page.getByRole('region',{name:'Resume preview'})).toContainText('Built SQL reports for 20 teams');
+  await expect(page.getByRole('button',{name:'ATS text'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Date format',exact:true}).click();
+  await expect(canvas).toBeVisible();
+  const marker=page.locator('[data-highlight="issue"]').first();
+  await expect(marker).toBeVisible();
+  const before=await marker.boundingBox();
+  await page.getByRole('button',{name:'Zoom in'}).click();
+  await expect.poll(async()=> (await marker.boundingBox())!.width / before!.width).toBeCloseTo(1.25,1);
+  await page.getByRole('button',{name:'Clear highlight'}).click();
+  await expect(marker).toHaveCount(0);
 });
