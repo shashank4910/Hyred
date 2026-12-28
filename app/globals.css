@@ -36,6 +36,56 @@ body {
 }
 
 @layer components {
+  .logo-shelf {
+    position: relative;
+    width: 100%;
+    background: #fff;
+    border-top: 1px solid rgba(16, 29, 27, 0.08);
+    padding: 36px 0 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    margin-top: auto;
+    z-index: 10;
+  }
+  .logo-shelf .lbl {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+  .logo-marquee {
+    min-height: 28px;
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  }
+  .logo-marquee .track {
+    display: flex;
+    align-items: center;
+    width: max-content;
+    animation: logo-marquee 42s linear infinite;
+  }
+  .logo-marquee .track:hover { animation-play-state: paused; }
+  .logo-marquee .logo-item { margin-right: 56px; }
+  .logo-item {
+    display: flex;
+    align-items: center;
+    opacity: 0.8;
+    transition: all 0.2s;
+    @apply text-ink;
+  }
+  .logo-item:hover { opacity: 1; transform: scale(1.02); }
+  .logo-svg {
+    height: 28px;
+    width: auto;
+    max-width: 110px;
+    fill: currentColor;
+  }
+
   .teal-gradient {
     background: #003F3B;
   }
@@ -125,6 +175,16 @@ input[type="checkbox"] {
 
 input[type="range"] {
   accent-color: #006a65;
+}
+
+@keyframes logo-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-marquee .track { animation: none; }
+  .logo-marquee .logo-item[data-half="1"] { display: none; }
 }
 
 @keyframes shimmer {
