@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { AlertTriangle, Copy, Check } from 'lucide-react';
 import type { AtsCheckResult } from '@/lib/ats-checker';
 import { buildAtsReport, type AtsReport, type AtsReportCheck } from '@/lib/ats-report';
@@ -97,20 +96,21 @@ export function AtsPublicReport({
           selectedWeaknessId={activeCheck?.weaknessId ?? null}
           onSelectCheck={(c) => setActiveCheckId(c.id)}
           showUpgrade
+          signInForm="ats-sign-in"
         />
         <div className="space-y-4">
-          {activeCheck && <AtsIssueDetail check={activeCheck} />}
+          {activeCheck && <AtsIssueDetail check={activeCheck} signInForm="ats-sign-in" />}
           <div className="rounded-2xl border border-[#006a65]/20 bg-gradient-to-br from-[#006a65]/[0.06] to-white p-5 shadow-sm">
             <p className="text-sm leading-relaxed text-gray-600">
-              Sign in for a one-click AI resume upgrade (opens in a new tab). Effort scales with your
-              score — then download a printable PDF. Uses Resume Studio credits.
+              Sign in here to continue with this resume and job description. Your draft stays
+              available for 30 minutes. AI edits use Resume Studio credits.
             </p>
-            <Link
-              href="/login?next=%2Fats-checker"
+            <button
+              type="submit" form="ats-sign-in"
               className="mt-4 inline-flex h-11 cursor-pointer items-center rounded-xl bg-[#006a65] px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
             >
               Sign in to upgrade
-            </Link>
+            </button>
           </div>
         </div>
       </div>

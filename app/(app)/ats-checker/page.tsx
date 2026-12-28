@@ -21,6 +21,7 @@ import {
 import type { AtsCheckResult } from '@/lib/ats-checker';
 import type { AtsReport } from '@/lib/ats-report';
 import { blobUrlToDataUrl, writeAtsFixSession } from '@/lib/ats-fix-session';
+import { takeScan } from '@/lib/ats-signin';
 import { AtsScanReport } from '@/app/_components/ats-report/AtsScanReport';
 import { MatchLink } from '@/app/_components/MatchLink';
 import { PageHeader } from '../_components/PageHeader';
@@ -192,6 +193,7 @@ export default function AtsCheckerPage() {
   const [completedMilestones, setCompletedMilestones] = useState<number[]>([]);
   const [milestonesDone, setMilestonesDone] = useState(false);
   const [resumeWordCount, setResumeWordCount] = useState(0);
+  const [restored, setRestored] = useState(false);
 
   // Load history on mount
   useEffect(() => {
@@ -217,14 +219,14 @@ export default function AtsCheckerPage() {
 
   // ── Check handler ─────────────────────────────────────────────
 
-  const handleCheck = useCallback(async (text: string, file?: File, jd?: string) => {
+  const handleCheck = useCallback(async (text: string, file?: File, jd?: string, sourceName?: string) => {
     setView('loading');
     setError(null);
 
     try {
       let payload: BodyInit;
       let headers: Record<string, string> = {};
-      let displayFilename: string | null = file?.name ?? null;
+      const displayFilename = file?.name ?? sourceName ?? null;
 
       if (file) {
         const form = new FormData();
@@ -270,6 +272,29 @@ export default function AtsCheckerPage() {
       setView('input');
     }
   }, []);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const token = url.searchParams.get('scan');
+    if (!token) return;
+    url.searchParams.delete('scan');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    let draft;
+    try { draft = takeScan(sessionStorage, token); } catch { draft = null; }
+    if (!draft) {
+      setError('The temporary resume is no longer available in this tab. Please upload or paste it again.');
+      return;
+    }
+    setResumeText(draft.resume);
+    setJobDescriptionText(draft.job);
+    setShowJdInput(true);
+    setIntakeMode('paste');
+    setFilename(draft.filename || null);
+    setResumeWordCount(draft.resume.trim().split(/\s+/).length);
+    if (draft.pdf) setOriginalFile({url: draft.pdf, kind: 'pdf'});
+    setRestored(true);
+    if (draft.checked) void handleCheck(draft.resume, undefined, draft.job, draft.filename);
+  }, [handleCheck]);
 
   // ── File handlers ─────────────────────────────────────────────
 
@@ -339,6 +364,7 @@ export default function AtsCheckerPage() {
   // ── Reset ──────────────────────────────────────────────────────
 
   const handleReset = useCallback(() => {
+    setRestored(false);
     setView('input');
     setResult(null);
     setServerReport(null);
@@ -926,6 +952,14 @@ export default function AtsCheckerPage() {
       {/* ── RESULTS VIEW ───────────────────────────────────────── */}
       {view === 'results' && result && (
         <div ref={resultRef}>
+          {restored && (
+            <details className="mb-4 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-4">
+              <summary className="cursor-pointer font-semibold">View your resume from before sign-in</summary>
+              <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words font-sans text-sm">{studioResume}</pre>
+              {jobDescriptionText && <><h3 className="mt-4 font-bold">Job description</h3>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm">{jobDescriptionText}</p></>}
+            </details>
+          )}
           {studioResume && <MatchLink resume={studioResume} job={jobDescriptionText} />}
           <AtsScanReport
             result={result}

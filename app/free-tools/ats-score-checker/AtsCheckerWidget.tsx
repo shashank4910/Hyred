@@ -17,6 +17,8 @@ import type { AtsReport } from '@/lib/ats-report';
 import { ATS_SAMPLE_JD, ATS_SAMPLE_RESUME } from '@/lib/ats-checker-samples';
 import { isResumeFilename, RESUME_FILE_ACCEPT } from '@/lib/resume-upload';
 import { AtsPublicReport } from './AtsPublicReport';
+import { discardScan, storeScan } from '@/lib/ats-signin';
+import { blobUrlToDataUrl } from '@/lib/ats-fix-session';
 
 type InputMode = 'file' | 'paste';
 
@@ -31,6 +33,7 @@ export function AtsCheckerWidget() {
   const [resumeText, setResumeText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const signingIn = useRef(false);
 
   const canSubmit =
     inputMode === 'file'
@@ -103,6 +106,7 @@ export function AtsCheckerWidget() {
       setResumeText(text);
       setServerReport(data.report ?? null);
       setResult(data);
+      return text as string;
     } catch (e) {
       setError((e as Error).message || 'Something went wrong');
     } finally {
@@ -111,6 +115,7 @@ export function AtsCheckerWidget() {
   };
 
   const reset = () => {
+    try { discardScan(sessionStorage); } catch { /* Private storage unavailable. */ }
     setResult(null);
     setServerReport(null);
     setResumeText('');
@@ -120,9 +125,43 @@ export function AtsCheckerWidget() {
     setError(null);
   };
 
+  const signIn = async () => {
+    if (loading || signingIn.current) return;
+    signingIn.current = true;
+    try {
+      const file = inputMode === 'file' ? resumeFile : null;
+      const resume = resumeText || (file ? await runCheck() : inputMode === 'paste' ? pasteText : '');
+      if (!resume?.trim()) {
+        if (!file) location.assign('/login');
+        return;
+      }
+      let pdf: string | undefined;
+      if (file && /\.pdf$/i.test(file.name) && file.size < 3 * 1024 * 1024) {
+        const url = URL.createObjectURL(file);
+        try { pdf = (await blobUrlToDataUrl(url)) ?? undefined; }
+        finally { URL.revokeObjectURL(url); }
+      }
+      const next = storeScan(sessionStorage, {
+        resume, job: jdText, filename: file?.name ?? '', checked: !!result || !!file, pdf,
+      });
+      location.assign('/login?next=' + encodeURIComponent(next));
+    } catch {
+      window.alert('Your browser could not keep this resume during sign-in. Your text is still here. Allow storage in this tab and try again.');
+    } finally {
+      signingIn.current = false;
+    }
+  };
+
+  // All sign-in buttons, including the one above this widget, submit the same form.
+  const signInForm = <form id="ats-sign-in" onSubmit={event => {
+    event.preventDefault();
+    void signIn();
+  }} />;
+
   if (result && resumeText) {
     return (
       <div className="rounded-2xl border bg-white p-4 shadow-xl sm:p-6">
+        {signInForm}
         <MatchLink resume={resumeText} job={jdText} />
         <AtsPublicReport
           result={result}
@@ -137,6 +176,7 @@ export function AtsCheckerWidget() {
   if (!result) {
     return (
       <div className="bg-white rounded-2xl shadow-xl border p-6 sm:p-8">
+        {signInForm}
         <div className="flex flex-wrap gap-2 mb-4">
           <button
             type="button"
