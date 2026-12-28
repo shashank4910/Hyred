@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; base-uri 'none'; form-action 'none'">
+<title>Word document preview</title>
+<style>
+html,body{margin:0;background:#edf1f4}body{padding:10px}
+#pages>section{margin:0 auto 14px;background:white;box-shadow:0 1px 6px #182c3826}
+#pages{pointer-events:none}
+</style>
+</head>
+<body>
+<div id="pages" inert></div>
+<script src="/static/ats-viewer/zip.js"></script>
+<script src="/static/ats-viewer/word.js"></script>
+<script src="/static/ats-word.js"></script>
+</body>
+</html>

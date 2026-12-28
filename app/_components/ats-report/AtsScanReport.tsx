@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ResumeSource, type SourceFile } from './ResumeSource';
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,7 +10,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  FileText,
   Loader2,
   RefreshCcw,
   Sparkles,
@@ -135,13 +135,6 @@ function priorityChecks(reportChecks: AtsReportCheck[]): AtsReportCheck[] {
     .slice(0, 3);
 }
 
-function lineMatchesQuote(line: string, quote: string): boolean {
-  const l = line.trim().toLowerCase();
-  const q = quote.trim().toLowerCase().replace(/^…+|…+$/g, '').trim();
-  if (!l || !q) return false;
-  const needle = q.slice(0, Math.min(48, q.length));
-  return l.includes(needle) || needle.includes(l.slice(0, 32));
-}
 
 function statusAccent(status: AtsReportCheck['status']): string {
   if (status === 'pass') return 'border-l-emerald-500';
@@ -563,59 +556,9 @@ function UpgradeButton({
   );
 }
 
-function ResumeEvidencePreview({
-  resumeText,
-  highlightQuotes,
-  activeQuote,
-}: {
-  resumeText: string;
-  highlightQuotes: string[];
-  activeQuote: string | null;
-}) {
-  const activeRef = useRef<HTMLDivElement>(null);
-  const lines = useMemo(() => resumeText.split('\n'), [resumeText]);
-
-  useEffect(() => {
-    if (!activeQuote || !activeRef.current) return;
-    activeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [activeQuote]);
-
-  if (!resumeText.trim()) {
-    return (
-      <p className="px-4 py-10 text-center text-sm text-text-muted">
-        No readable resume text to preview.
-      </p>
-    );
-  }
-
-  return (
-    <div className="max-h-[440px] overflow-y-auto rounded-xl bg-[#fcfcfd] shadow-inner ring-1 ring-outline-variant/40">
-      <div className="px-4 py-4 font-mono text-[11px] sm:text-xs leading-[1.7] text-slate-800">
-        {lines.map((line, i) => {
-          const isHit = highlightQuotes.some((q) => lineMatchesQuote(line, q));
-          const isActive = activeQuote ? lineMatchesQuote(line, activeQuote) : false;
-          return (
-            <div
-              key={i}
-              ref={isActive ? activeRef : undefined}
-              className={`px-2.5 py-0.5 whitespace-pre-wrap break-words rounded-md transition-colors duration-200 ${
-                isActive
-                  ? 'bg-red-500/18 text-red-950 ring-1 ring-red-500/35'
-                  : isHit
-                    ? 'bg-red-500/10 text-red-900 border-l-2 border-red-500 pl-2'
-                    : 'text-slate-700'
-              }`}
-            >
-              {line.length === 0 ? ' ' : line}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 export function AtsScanReport({
+  originalFile,
   result,
   filename,
   studioResume,
@@ -627,6 +570,7 @@ export function AtsScanReport({
   /** Server-built evidence-grounded report (hybrid). Falls back to client buildAtsReport. */
   report: reportProp,
 }: {
+  originalFile?: SourceFile | null;
   result: AtsCheckResult;
   filename: string | null;
   studioResume: string;
@@ -639,7 +583,7 @@ export function AtsScanReport({
 }) {
   const [showSticky, setShowSticky] = useState(false);
   const [activeCheckId, setActiveCheckId] = useState<string | null>(null);
-  const [activeQuote, setActiveQuote] = useState<string | null>(null);
+  const [selection, selectEvidence] = useState<{quote:string} | null>(null);
   const heroCtaRef = useRef<HTMLDivElement>(null);
   const quietRowRef = useRef<HTMLDivElement>(null);
 
@@ -705,7 +649,7 @@ export function AtsScanReport({
   }, []);
 
   const scrollToEvidence = (quote: string) => {
-    setActiveQuote(quote);
+    selectEvidence({quote});
     document
       .getElementById('resume-evidence-panel')
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -799,6 +743,9 @@ export function AtsScanReport({
       </section>
 
       {/* ── Priority findings — paired cards ─────────────────────── */}
+      {findings.length === 0 && <div id="resume-evidence-panel" className="mx-auto max-w-3xl">
+        <ResumeSource file={originalFile} filename={filename} text={resumeText} selection={selection}/>
+      </div>}
       {findings.length > 0 && (
         <section className="space-y-4">
           <div className="px-0.5">
@@ -806,7 +753,7 @@ export function AtsScanReport({
               Priority findings
             </h3>
             <p className="mt-1 text-sm text-text-muted">
-              The top issues holding your score down — tap a card to highlight evidence on the resume.
+              Select a finding with a quote to see the matching line in the ATS text.
             </p>
           </div>
 
@@ -828,7 +775,8 @@ export function AtsScanReport({
                       type="button"
                       onClick={() => {
                         setActiveCheckId(check.id);
-                        setActiveQuote(quotes[0]?.text ?? null);
+                        if (quotes[0]) scrollToEvidence(quotes[0].text);
+                        else selectEvidence(null);
                       }}
                       className={`w-full cursor-pointer rounded-2xl border-l-[3px] ${accent} bg-surface-container-lowest px-4 py-4 text-left shadow-card ring-1 transition-all duration-200 sm:px-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
                         selected
@@ -888,28 +836,9 @@ export function AtsScanReport({
               })}
             </ol>
 
-            <div
-              id="resume-evidence-panel"
-              className="scroll-mt-24 rounded-2xl bg-surface-container-lowest p-4 shadow-card ring-1 ring-outline-variant/35 sm:p-5"
-            >
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-text-muted">
-                  <FileText className="h-3.5 w-3.5 text-primary" />
-                  Your resume
-                </p>
-                <p className="text-[10px] font-semibold text-red-700">Red = issue evidence</p>
-              </div>
-              <ResumeEvidencePreview
-                resumeText={resumeText}
-                highlightQuotes={allEvidenceQuotes}
-                activeQuote={activeQuote}
-              />
-              {activeCheck && (
-                <p className="mt-3 text-xs text-on-surface-variant">
-                  Showing evidence for{' '}
-                  <span className="font-semibold text-on-surface">{activeCheck.label}</span>
-                </p>
-              )}
+            <div id="resume-evidence-panel" className="min-w-0 scroll-mt-24">
+              <ResumeSource file={originalFile} filename={filename} text={resumeText}
+                selection={selection} highlights={allEvidenceQuotes}/>
             </div>
           </div>
 

@@ -1,0 +1,20 @@
+.beam {
+  position:absolute;
+  inset:0 0 auto;
+  height:18%;
+  background:linear-gradient(transparent,rgba(57,207,141,.34));
+  border-bottom:2px solid #109e69;
+  animation:scan 2.4s ease-in-out infinite alternate;
+}
+.progress {
+  height:100%;
+  border-radius:inherit;
+  background:#238659;
+  animation:progress linear both;
+}
+@keyframes scan {from{top:-15%} to{top:81%}}
+@keyframes progress {from{width:0} to{width:100%}}
+@media(prefers-reduced-motion:reduce) {
+  .beam {display:none}
+  .progress {animation:none}
+}

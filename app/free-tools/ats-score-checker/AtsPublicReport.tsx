@@ -5,16 +5,19 @@ import { AlertTriangle, Copy, Check } from 'lucide-react';
 import type { AtsCheckResult } from '@/lib/ats-checker';
 import { buildAtsReport, type AtsReport, type AtsReportCheck } from '@/lib/ats-report';
 import { AtsIssueDetail, AtsReportRail } from '@/app/_components/ats-report/AtsReportRail';
-import { AtsResumeTwinPreview } from '@/app/_components/ats-report/AtsResumeTwinPreview';
-import { HyredResumePreview } from '@/app/_components/ats-report/HyredResumePreview';
+import { ResumeSource, type SourceFile } from '@/app/_components/ats-report/ResumeSource';
 
 export function AtsPublicReport({
+  originalFile,
+  filename,
   result,
   resumeText,
   onReset,
   report: reportProp,
 }: {
   result: AtsCheckResult;
+  originalFile: SourceFile | null;
+  filename?: string;
   resumeText: string;
   onReset: () => void;
   report?: AtsReport | null;
@@ -30,6 +33,7 @@ export function AtsPublicReport({
         .find((c) => c.status !== 'pass' && c.status !== 'locked')?.id ?? null,
   );
   const [copied, setCopied] = useState(false);
+  const [selection, selectEvidence] = useState<{quote:string} | null>(null);
 
   const activeCheck: AtsReportCheck | null =
     report.categories.flatMap((c) => c.checks).find((c) => c.id === activeCheckId) ??
@@ -94,12 +98,18 @@ export function AtsPublicReport({
         <AtsReportRail
           report={report}
           selectedWeaknessId={activeCheck?.weaknessId ?? null}
-          onSelectCheck={(c) => setActiveCheckId(c.id)}
+          onSelectCheck={(c) => {
+            setActiveCheckId(c.id);
+            selectEvidence(c.quotes?.[0] ? {quote:c.quotes[0].text} : null);
+            if (window.innerWidth < 1024) document.getElementById('scan-detail')?.scrollIntoView({block:'start'});
+          }}
           showUpgrade
           signInForm="ats-sign-in"
         />
-        <div className="space-y-4">
+        <div id="scan-detail" className="min-w-0 scroll-mt-4 space-y-4">
           {activeCheck && <AtsIssueDetail check={activeCheck} signInForm="ats-sign-in" />}
+          <ResumeSource file={originalFile} filename={filename} text={resumeText} selection={selection}
+            highlights={activeCheck?.quotes?.map(q=>q.text)}/>
           <div className="rounded-2xl border border-[#006a65]/20 bg-gradient-to-br from-[#006a65]/[0.06] to-white p-5 shadow-sm">
             <p className="text-sm leading-relaxed text-gray-600">
               Sign in here to continue with this resume and job description. Your draft stays
@@ -115,17 +125,6 @@ export function AtsPublicReport({
         </div>
       </div>
 
-      <AtsResumeTwinPreview
-        originalLabel="Original text"
-        hyredLabel="Hyred layout"
-        hyredMeta="Premium visual"
-        original={
-          <pre className="whitespace-pre-wrap break-words rounded-sm border border-slate-200 bg-white p-4 font-sans text-[11px] leading-relaxed text-slate-800 shadow-sm">
-            {resumeText.slice(0, 8000)}
-          </pre>
-        }
-        hyred={<HyredResumePreview text={resumeText} showHighlights={false} />}
-      />
     </div>
   );
 }

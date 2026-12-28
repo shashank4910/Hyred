@@ -16,6 +16,7 @@ import {
 import type { AtsCheckResult } from '@/lib/ats-checker';
 import { planAtsUpgrade, type AtsUpgradePlan } from '@/lib/ats-upgrade';
 import { AtsResumeTwinPreview } from '@/app/_components/ats-report/AtsResumeTwinPreview';
+import { OriginalDocument, type SourceFile } from '@/app/_components/ats-report/ResumeSource';
 import { AtsResumeTemplatePicker } from '@/app/_components/ats-report/AtsResumeTemplatePicker';
 import { HyredResumePreview } from '@/app/_components/ats-report/HyredResumePreview';
 import { AtsScoreRing } from '@/app/_components/ats-report/AtsScoreRing';
@@ -47,7 +48,7 @@ export function AtsFixStudio({
   initialResume: string;
   initialResult: AtsCheckResult;
   jobDescription?: string;
-  originalFile?: { url: string; kind: 'pdf' | 'image' } | null;
+  originalFile?: SourceFile | null;
   originalFilename?: string | null;
   onClose: (next?: { resume: string; result: AtsCheckResult }) => void;
 }) {
@@ -75,15 +76,16 @@ export function AtsFixStudio({
 
   useEffect(() => {
     let cancelled = false;
-    if (!originalFile) {
+    if (!originalFile || originalFile.kind === 'docx') {
       setPhotoUrl(null);
       return;
     }
+    const {url,kind} = originalFile;
     (async () => {
       try {
         const extracted = await extractResumePhoto({
-          dataUrl: originalFile.url,
-          kind: originalFile.kind,
+          dataUrl: url,
+          kind,
         });
         if (!extracted || cancelled) return;
         const circular = await toCircularPhotoDataUrl(extracted);
@@ -464,38 +466,14 @@ export function AtsFixStudio({
       {upgraded ? (
         <div id="hyred-upgrade-print">
           <AtsResumeTwinPreview
-            originalLabel="Original resume"
+            originalLabel={originalFile?.kind === 'docx' ? 'Word preview' : originalFile ? 'Original resume' : 'Extracted text'}
             originalMeta={originalFilename ?? undefined}
             hyredLabel="Upgraded Hyred resume"
             hyredMeta={`Score ${result.overallScore} · ${templateName} · ready to download`}
             hyredHeaderExtra={
               <AtsResumeTemplatePicker selectedId={templateId} onSelect={setTemplateId} />
             }
-            original={
-              originalFile ? (
-                originalFile.kind === 'pdf' ? (
-                  <div className="overflow-hidden rounded-[3px] border border-slate-300/80 bg-white shadow-sm">
-                    <iframe
-                      src={`${originalFile.url}#toolbar=0&navpanes=0&view=FitH`}
-                      title="Your original resume"
-                      className="h-[60vh] w-full lg:h-full lg:min-h-[480px]"
-                    />
-                  </div>
-                ) : (
-                  <div className="overflow-hidden rounded-[3px] border border-slate-300/80 bg-white p-2 shadow-sm">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={originalFile.url} alt="Your original resume" className="w-full" />
-                  </div>
-                )
-              ) : (
-                <HyredResumePreview
-                  text={originalResume}
-                  showHighlights={false}
-                  templateId={templateId}
-                  photoUrl={photoUrl}
-                />
-              )
-            }
+            original={<OriginalDocument file={originalFile} text={originalResume}/>}
             hyred={
               <HyredResumePreview
                 text={workingResume}

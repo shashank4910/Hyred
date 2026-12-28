@@ -24,12 +24,12 @@ export default defineConfig({
         storageState: 'tests/e2e/.auth/user.json',
       },
       dependencies: ['setup'],
-      testIgnore: /public-pages\.spec\.ts/,
+      testIgnore: /(public-pages|ats-preview)\.spec\.ts/,
     },
     {
       name: 'public',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /public-pages\.spec\.ts/,
+      testMatch: /(public-pages|ats-preview)\.spec\.ts/,
     },
   ],
   webServer: process.env.PLAYWRIGHT_BASE_URL

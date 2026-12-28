@@ -7,6 +7,7 @@ export interface ScanDraft {
   filename: string;
   checked: boolean;
   pdf?: string;
+  docx?: string;
 }
 
 export function storeScan(storage: Storage, draft: ScanDraft, now = Date.now()) {
@@ -15,9 +16,10 @@ export function storeScan(storage: Storage, draft: ScanDraft, now = Date.now()) 
   try {
     storage.setItem(key, JSON.stringify(item));
   } catch (error) {
-    if (!item.pdf) throw error;
-    // A large PDF may exceed the browser quota. Keep the full parsed text.
+    if (!item.pdf && !item.docx) throw error;
+    // A large attachment may exceed the browser quota. Keep the full parsed text.
     delete item.pdf;
+    delete item.docx;
     storage.setItem(key, JSON.stringify(item));
   }
   return '/ats-checker?scan=' + token;
@@ -39,7 +41,9 @@ export function takeScan(storage: Storage, token: string, now = Date.now()): Sca
   const {resume, job, filename, checked} = data;
   const pdf = typeof data.pdf === 'string' && /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/.test(data.pdf)
     ? data.pdf : undefined;
-  return {resume, job, filename, checked, ...(pdf ? {pdf} : {})};
+  const docx = typeof data.docx === 'string' && /^data:application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document;base64,[A-Za-z0-9+/=]+$/.test(data.docx)
+    ? data.docx : undefined;
+  return {resume, job, filename, checked, ...(pdf ? {pdf} : docx ? {docx} : {})};
 }
 
 export function discardScan(storage: Storage) {
