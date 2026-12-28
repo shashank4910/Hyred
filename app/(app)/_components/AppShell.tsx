@@ -4,65 +4,50 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Mail,
-  LogOut,
-  Zap,
-  Shield,
-  FileText,
-  Settings,
-  Search,
-  UserRound,
-  Maximize2,
-  Minimize2,
+  FileText, LogOut, Mail, Maximize2, Minimize2, Search, Settings, Shield, UserRound,
 } from 'lucide-react';
 import { dismissAllAppToasts } from '@/lib/toast-app';
-import { FloatingPillNav } from './FloatingPillNav';
-import {
-  usePreviewFocusMode,
-  togglePreviewFocusMode,
-} from '@/app/_components/ats-report/preview-focus';
+import { usePreviewFocusMode, togglePreviewFocusMode } from '@/app/_components/ats-report/preview-focus';
+import styles from './shell.module.css';
 
-const NAV: {
-  href: string;
-  label: string;
-  short: string;
-  icon: typeof Mail;
-  premium?: boolean;
-  admin?: boolean;
-}[] = [
-  { href: '/cover-letter', label: 'Cover letter', short: 'Letter', icon: Mail },
-  { href: '/onboarding', label: 'My Resume', short: 'Resume', icon: FileText },
-  { href: '/apply-profile', label: 'Apply profile', short: 'Apply', icon: UserRound },
-  { href: '/ats-checker', label: 'ATS Checker', short: 'ATS', icon: Search },
-  { href: '/resume-job-description-match', label: 'Job match', short: 'Match', icon: FileText },
-  { href: '/settings', label: 'Settings', short: 'Settings', icon: Settings },
-  { href: '/admin', label: 'Admin', short: 'Admin', icon: Shield, admin: true },
-];
+const NAV = [
+  { href: '/ats-checker', label: 'ATS checker', icon: Search, group: 'Workspace' },
+  { href: '/onboarding', label: 'My resume', icon: FileText, group: 'Workspace' },
+  { href: '/resume-job-description-match', label: 'Job match', icon: FileText, group: 'Workspace' },
+  { href: '/cover-letter', label: 'Cover letter', icon: Mail, group: 'Workspace' },
+  { href: '/apply-profile', label: 'Apply profile', icon: UserRound, group: 'Account' },
+  { href: '/settings', label: 'Settings', icon: Settings, group: 'Account' },
+  { href: '/admin', label: 'Admin', icon: Shield, group: 'Account', admin: true },
+] as const;
 
-export function AppShell({
-  children,
-  profile,
-  isAdmin = false,
-}: {
+export function AppShell({ children, profile, isAdmin = false }: {
   children: React.ReactNode;
   profile: { email: string; full_name: string | null } | null;
   isAdmin?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const previewFocus = usePreviewFocusMode();
-  const onAtsChecker = pathname.startsWith('/ats-checker');
+  const focus = usePreviewFocusMode();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-
-  const nav = NAV.filter((item) => !item.admin || isAdmin);
+  const nav = NAV.filter((item) => !('admin' in item) || isAdmin);
+  const active = nav.find((item) => pathname === item.href || pathname.startsWith(item.href + '/'));
+  const initials = (profile?.full_name || profile?.email || 'Hyred')
+    .split(/[\s@]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
   useEffect(() => {
-    function onDoc(e: MouseEvent) {
+    function close(e: MouseEvent) {
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     }
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMenuOpen(false);
+    }
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
+    };
   }, []);
 
   async function logout() {
@@ -72,135 +57,57 @@ export function AppShell({
     router.refresh();
   }
 
-  const initials = profile?.full_name
-    ? profile.full_name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase()
-    : profile?.email?.slice(0, 2).toUpperCase() ?? 'HY';
-
-  function isActive(href: string) {
-    return href === '/' ? pathname === '/' : pathname.startsWith(href);
-  }
-
-  const activeHref = nav.find((item) => isActive(item.href))?.href ?? '/';
-
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background text-on-surface">
-      <div className="bg-motion-grid" aria-hidden="true">
-        <div className="mg-glow" />
-        <div className="mg-pattern" />
-        <div className="mg-pattern-cross" />
-      </div>
-      <header className={(onAtsChecker?'relative mx-3 mt-3 sm:mx-6 ':'fixed inset-x-3 top-3 sm:inset-x-6 ')+'z-[60] flex flex-col gap-2 rounded-full bg-white px-3 py-2 shadow-card sm:px-4 lg:rounded-[32px]'}>
-        <div className="flex items-center gap-3">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5 pl-1">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary">
-              <Zap className="h-4 w-4 fill-current" />
-            </span>
-            <span className="text-lg font-extrabold tracking-tight text-ink">Hyred</span>
-          </Link>
-
-          {onAtsChecker && (
-            <button
-              type="button"
-              onClick={togglePreviewFocusMode}
-              className="hidden shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-on-surface-variant hover:bg-surface-card hover:text-ink lg:inline-flex"
-              title={previewFocus ? 'Show menu' : 'Hide menu for more preview space'}
-            >
-              {previewFocus ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-              {previewFocus ? 'Menu' : 'Focus'}
-            </button>
-          )}
-
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            <div className="relative" ref={menuRef}>
-              <button
-                type="button"
-                onClick={() => setMenuOpen((o) => !o)}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-xs font-bold text-on-primary"
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
-                aria-label="Account menu"
-              >
-                {initials}
+    <div className={styles.frame}>
+      {!focus && <aside className={styles.sidebar}>
+        <Link href="/" className={styles.brand}><span aria-hidden>H</span>Hyred</Link>
+        <nav aria-label="App" className={styles.nav}>
+          {(['Workspace', 'Account'] as const).map((group) => (
+            <div key={group} className={styles.group}>
+              <div className={styles.groupLabel}>{group}</div>
+              {nav.filter((item) => item.group === group).map(({ href, label, icon: Icon }) => (
+                <Link key={href} href={href} aria-current={active?.href === href ? 'page' : undefined}
+                  className={active?.href === href ? styles.active : styles.navLink}>
+                  <Icon size={18} strokeWidth={1.7} aria-hidden />{label}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>}
+      <div className={styles.workspace}>
+        <header className={styles.topbar}>
+          <div className={styles.location}>
+            <Link href="/" className={styles.mobileBrand}>Hyred</Link>
+            <span className={styles.crumb}>Workspace</span>
+            <span className={styles.slash} aria-hidden>/</span>
+            <strong>{active?.label ?? 'Workspace'}</strong>
+          </div>
+          <div className={styles.tools}>
+            {pathname.startsWith('/ats-checker') && (
+              <button type="button" onClick={togglePreviewFocusMode} className={styles.focusButton}>
+                {focus ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                {focus ? 'Show menu' : 'Focus view'}
               </button>
-              {menuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 top-[calc(100%+8px)] w-56 rounded-2xl bg-white p-2 shadow-elevated"
-                >
-                  <p className="truncate px-3 py-2 text-xs text-on-surface-variant">
-                    {profile?.email}
-                  </p>
-                  <Link
-                    href="/settings"
-                    role="menuitem"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink hover:bg-surface-card"
-                  >
-                    <Settings className="h-4 w-4" />
-                    Settings
-                  </Link>
-                  <Link
-                    href="/apply-profile"
-                    role="menuitem"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink hover:bg-surface-card"
-                  >
-                    <UserRound className="h-4 w-4" />
-                    Apply profile
-                  </Link>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={logout}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink hover:bg-surface-card"
-                  >
-                    <LogOut className="h-4 w-4" />
-                    Log out
-                  </button>
-                </div>
-              )}
+            )}
+            <div ref={menuRef} className={styles.account}>
+              <button type="button" className={styles.accountButton} aria-label="Account menu"
+                aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>{initials}</button>
+              {menuOpen && <div className={styles.menu}>
+                <p>{profile?.email}</p>
+                <Link href="/settings" onClick={() => setMenuOpen(false)}><Settings size={16} />Settings</Link>
+                <Link href="/apply-profile" onClick={() => setMenuOpen(false)}><UserRound size={16} />Apply profile</Link>
+                <button type="button" onClick={logout}><LogOut size={16} />Log out</button>
+              </div>}
             </div>
           </div>
-        </div>
-
-        {!previewFocus && (
-          <nav className="hidden min-w-0 lg:block" aria-label="App">
-            <FloatingPillNav items={nav} activeHref={activeHref} />
-          </nav>
-        )}
-      </header>
-
-      <nav
-        className={(onAtsChecker?'relative mx-3 mt-2 ':'fixed inset-x-3 bottom-3 ')+'z-50 flex items-center gap-1 overflow-x-auto rounded-full bg-white p-1.5 shadow-elevated [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden'}
-        aria-label="App"
-      >
-        {nav.map(({ href, short, icon: Icon }) => {
-          const active = isActive(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              className={[
-                'flex min-w-[3.5rem] flex-1 flex-col items-center gap-0.5 rounded-full px-2 py-2 text-[10px] font-semibold',
-                active ? 'bg-lime-brand text-ink' : 'text-on-surface-variant',
-              ].join(' ')}
-            >
-              <Icon className="h-4 w-4" />
-              {short}
-            </Link>
-          );
-        })}
-      </nav>
-
-
-      <main className={'relative z-10 mx-auto w-full min-w-0 max-w-[1440px] px-4 sm:px-6 lg:px-8 lg:pb-12 '+(onAtsChecker?'py-6':'pb-28 pt-24 lg:pt-36')}>
-        {children}
-      </main>
+        </header>
+        {!focus && <nav className={styles.mobileNav} aria-label="Mobile app">
+          {nav.map(({ href, label }) => <Link key={href} href={href}
+            aria-current={active?.href === href ? 'page' : undefined}>{label}</Link>)}
+        </nav>}
+        <main className={styles.content}>{children}</main>
+      </div>
     </div>
   );
 }

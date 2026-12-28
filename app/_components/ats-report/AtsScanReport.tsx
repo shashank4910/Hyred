@@ -51,7 +51,7 @@ function ReportNavigation({ stops }: { stops: ReportStop[] }) {
       cancelAnimationFrame(frame);
     };
   }, [stopIds]);
-  return <nav aria-label="Report sections" className={`${motion.navigation} flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-sm`}>
+  return <nav aria-label="Report sections" className={`${motion.navigation} flex gap-1 overflow-x-auto rounded-xl border border-outline-variant bg-white p-1.5`}>
     {stops.map((stop) => <a key={stop.id} href={`#${stop.id}`} aria-current={active === stop.id ? 'location' : undefined}
       onClick={(event) => {
         const target = document.getElementById(stop.id);
@@ -62,7 +62,7 @@ function ReportNavigation({ stops }: { stops: ReportStop[] }) {
         target.focus({ preventScroll: true });
         target.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       }}
-      className={`${motion.navLink} shrink-0 rounded-xl px-3 py-2 text-xs font-bold focus-visible:outline-2 focus-visible:outline-teal-700 ${active === stop.id ? 'bg-[#102824] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}>{stop.label}</a>)}
+      className={`${motion.navLink} shrink-0 rounded-lg px-3 py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-teal-700 ${active === stop.id ? 'bg-primary text-white' : 'text-on-surface-variant hover:bg-surface-container-low'}`}>{stop.label}</a>)}
   </nav>;
 }
 
@@ -78,7 +78,7 @@ const criteria = {
 };
 const button =
   'rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50';
-const card = 'rounded-2xl border border-slate-200 bg-white p-4 sm:p-5';
+const card = 'rounded-xl border border-outline-variant bg-white p-4 sm:p-5';
 
 function ScoreDetails({ result }: { result: AtsCheckResult }) {
   const rows = Object.entries(result.breakdown).map(([name, c]) => {
@@ -239,7 +239,7 @@ export function AtsScanReport({
       <section id="ats-report-score" tabIndex={-1} className={`${card} ${motion.reveal} scroll-mt-24 flex flex-wrap items-start gap-5 focus:outline-none`}>
         <AtsScoreRing score={result.overallScore} size={102} />
         <div className="min-w-0 flex-1 basis-60">
-          <p className="text-xs font-semibold uppercase tracking-widest text-teal-800">
+          <p className="text-xs font-medium text-on-surface-variant">
             Hyred resume score ·{' '}
             {guest
               ? 'Structure review'

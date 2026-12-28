@@ -9,9 +9,9 @@ const config: Config = {
     extend: {
       colors: {
         // Forest actions + filter slab; lime is accent only
-        primary: '#003F3B',
+        primary: '#0C3437',
         'lime-brand': '#72D35F',
-        'primary-container': '#72D35F',
+        'primary-container': '#D9E69B',
         'primary-fixed': '#6bf8ee',
         'primary-fixed-dim': '#48dbd2',
         'on-primary': '#ffffff',
@@ -37,22 +37,22 @@ const config: Config = {
         'on-tertiary-fixed': '#121e1c',
         'on-tertiary-fixed-variant': '#3d4947',
 
-        background: '#FFFFFF',
+        background: '#F5F4EE',
         'on-background': '#111111',
 
         surface: '#FFFFFF',
         'surface-bright': '#FFFFFF',
-        'surface-card': '#F3F4F6',
-        'surface-dim': '#cfdaf2',
+        'surface-card': '#FFFFFF',
+        'surface-dim': '#DCE3DC',
         'surface-tint': '#003F3B',
-        'surface-variant': '#d8e3fb',
-        'surface-container': '#e7eeff',
-        'surface-container-low': '#f0f3ff',
-        'surface-container-high': '#dee8ff',
-        'surface-container-highest': '#d8e3fb',
+        'surface-variant': '#DFE7DF',
+        'surface-container': '#E8EDE5',
+        'surface-container-low': '#F2F4EE',
+        'surface-container-high': '#DCE5DC',
+        'surface-container-highest': '#D4DFD5',
         'surface-container-lowest': '#ffffff',
         'on-surface': '#111111',
-        'on-surface-variant': '#555555',
+        'on-surface-variant': '#52635F',
 
         'inverse-surface': '#263143',
         'inverse-on-surface': '#ecf1ff',
@@ -64,13 +64,13 @@ const config: Config = {
         'on-error-container': '#93000a',
 
         outline: '#6c7a78',
-        'outline-variant': '#E5E7EB',
+        'outline-variant': '#DCE3DC',
         'border-muted': '#bbcac7',
 
         'match-success': '#72D35F',
         'match-warning': '#45dfa4',
-        'match-missing': '#e7eeff',
-        'text-muted': '#888888',
+        'match-missing': '#E8EDE5',
+        'text-muted': '#65736D',
         'success-green': '#2cc9c0',
 
         // Legacy aliases
@@ -138,10 +138,10 @@ const config: Config = {
         full: '9999px',
       },
       boxShadow: {
-        card: '0 1px 2px rgba(17, 17, 17, 0.06), 0 10px 28px rgba(17, 17, 17, 0.08)',
-        elevated: '0 6px 12px rgba(17, 17, 17, 0.08), 0 20px 44px rgba(17, 17, 17, 0.12)',
+        card: '0 0 0 1px rgba(16, 41, 45, 0.10)',
+        elevated: '0 6px 20px rgba(16, 41, 45, 0.12)',
         glass: '0 0 40px rgba(0, 0, 0, 0.04)',
-        'primary-glow': '0 8px 20px rgba(0, 63, 59, 0.25)',
+        'primary-glow': '0 1px 2px rgba(16, 41, 45, 0.12)',
       },
       maxWidth: {
         page: '1200px',

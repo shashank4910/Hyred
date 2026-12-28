@@ -5,10 +5,10 @@ import {JobComparison} from '@/app/_components/JobComparison';
 import {continueMatch} from '@/app/_components/MatchLink';
 import type {Application,Edit,Saved} from '@/lib/application';
 
-const card='min-w-0 rounded-3xl border border-zinc-200 bg-white p-5 sm:p-7';
-const field='mt-2 block w-full rounded-xl border border-zinc-300 bg-zinc-50 p-3 text-base font-normal leading-relaxed text-zinc-900 outline-none focus:border-lime-600 focus:ring-2 focus:ring-lime-200';
-const button='inline-flex items-center justify-center gap-2 rounded-full border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-50';
-const primary='inline-flex items-center justify-center gap-2 rounded-full bg-lime-300 px-5 py-3 font-bold text-zinc-950 hover:bg-lime-400 disabled:opacity-50';
+const card='min-w-0 rounded-xl border border-outline-variant bg-white p-5 sm:p-7';
+const field='mt-2 block w-full rounded-lg border border-outline-variant bg-white p-3 text-base font-normal leading-relaxed text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/15';
+const button='inline-flex items-center justify-center gap-2 rounded-lg border border-outline-variant bg-white px-4 py-2.5 text-sm font-semibold text-primary hover:bg-surface-container-low disabled:opacity-50';
+const primary='inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 font-semibold text-white hover:bg-[#175054] disabled:opacity-50';
 const empty:Application={resume:'',job:'',source:'',title:'',letter:''};
 
 async function read(response:Response) {
@@ -90,14 +90,14 @@ export function ApplicationStudio({initial,signedIn}:{initial:string;signedIn:bo
   }
   function mayLeave(){return !dirty || confirm('Discard unsaved changes?');}
 
-  return <div className="min-h-screen bg-[#f5f6f1] text-zinc-950">
-    <header className="border-b bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-4">
-      <a href="/" className="text-2xl font-black tracking-tight">Hyred<span className="text-lime-600">.</span></a>
+  const Content = signedIn ? 'div' : 'main';
+  return <div className={signedIn ? 'text-on-surface' : 'min-h-screen bg-background text-on-surface'}>
+    {!signedIn && <header className="border-b border-outline-variant bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-4">
+      <a href="/" className="inline-flex items-center gap-2 text-2xl font-semibold tracking-tight text-primary"><span className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-lg text-white">H</span>Hyred</a>
       <a className={button} href={signedIn?'/ats-checker':'/free-tools/ats-score-checker'}>ATS checker</a>
-    </div></header>
-    <main className="mx-auto max-w-6xl px-4 pb-24 pt-9 sm:pt-14">
-      <p className="mb-3 text-xs font-bold uppercase tracking-[.18em] text-lime-800">Job match</p>
-      <h1 className="max-w-3xl text-3xl font-bold tracking-tight sm:text-5xl">Match your resume to a job description</h1>
+    </div></header>}
+    <Content className={signedIn ? 'mx-auto max-w-6xl' : 'mx-auto max-w-6xl px-4 pb-24 pt-9 sm:pt-14'}>
+      <h1 className="max-w-3xl text-3xl font-medium tracking-[-0.05em] text-primary sm:text-5xl">Match your resume to a job description</h1>
       <p className="mb-6 mt-4 max-w-2xl text-zinc-600">Compare what the role asks for with what your resume shows. Review each change before you use it.</p>
       <fieldset disabled={!!busy} className="min-w-0 space-y-5">
       {signedIn && versions.length>0 && <label className="flex flex-wrap items-center gap-2 text-sm font-semibold"><History size={17}/> Saved versions
@@ -165,6 +165,6 @@ export function ApplicationStudio({initial,signedIn}:{initial:string;signedIn:bo
       </>}
       </fieldset>
       {(busy || message || error) && <div role={error?'alert':'status'} className={'sticky bottom-4 mt-3 rounded-2xl p-4 font-medium text-white shadow-xl '+(error?'bg-red-800':'bg-zinc-900')}>{busy?busy+'…':error||message}</div>}
-    </main>
+    </Content>
   </div>;
 }

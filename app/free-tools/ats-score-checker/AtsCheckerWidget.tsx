@@ -192,7 +192,7 @@ export function AtsCheckerWidget() {
 
   if (result && resumeText) {
     return (
-      <div className="rounded-2xl border bg-white p-4 shadow-xl sm:p-6">
+      <div className="rounded-xl border border-outline-variant bg-white p-4 sm:p-6">
         {signInForm}
         <MatchLink resume={resumeText} job={jdText} />
         <AtsPublicReport
@@ -209,7 +209,7 @@ export function AtsCheckerWidget() {
 
   if (!result) {
     return (
-      <div className="bg-white rounded-2xl shadow-xl border p-6 sm:p-8">
+      <div className="rounded-xl border border-outline-variant bg-white p-6 sm:p-8">
         {signInForm}
         <div className="flex flex-wrap gap-2 mb-4">
           <button
@@ -217,7 +217,7 @@ export function AtsCheckerWidget() {
             onClick={() => setInputMode('file')}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
               inputMode === 'file'
-                ? 'bg-[#006a65] text-white'
+                ? 'bg-primary text-white'
                 : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
             }`}
           >
@@ -229,7 +229,7 @@ export function AtsCheckerWidget() {
             onClick={() => setInputMode('paste')}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
               inputMode === 'paste'
-                ? 'bg-[#006a65] text-white'
+                ? 'bg-primary text-white'
                 : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
             }`}
           >
@@ -251,7 +251,15 @@ export function AtsCheckerWidget() {
             onDrop={handleDrop}
             onDragOver={(e) => e.preventDefault()}
             onClick={() => fileRef.current?.click()}
-            className="border-2 border-dashed rounded-xl p-8 text-center cursor-pointer hover:border-[#006a65] hover:bg-[#f9f9ff] transition mb-6"
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileRef.current?.click();
+              }
+            }}
+            className="mb-6 cursor-pointer rounded-xl border-2 border-dashed border-outline-variant p-8 text-center transition-colors hover:border-primary hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-primary"
           >
             <input
               ref={fileRef}
@@ -320,7 +328,7 @@ export function AtsCheckerWidget() {
         <button
           onClick={()=>void runCheck()}
           disabled={!canSubmit}
-          className="w-full py-3 bg-gradient-to-r from-[#006a65] to-[#2cc9c0] text-white font-semibold rounded-xl hover:opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="btn-primary w-full py-3"
         >
           <BarChart3 className="w-5 h-5" />
           Check my resume score
