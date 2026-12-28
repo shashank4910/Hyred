@@ -1,11 +1,68 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AtsCheckResult } from '@/lib/ats-checker';
 import type { AtsReport, AtsReportCheck } from '@/lib/ats-report';
 import { needsReview } from '@/lib/ats-review';
 import { AtsScoreRing } from './AtsScoreRing';
 import { ResumeSource, type SourceFile } from './ResumeSource';
+import motion from './report-motion.module.css';
+
+type ReportStop = { id: string; label: string };
+
+function ReportNavigation({ stops }: { stops: ReportStop[] }) {
+  const [active, setActive] = useState(stops[0].id);
+  const explicitSelection = useRef(false);
+  const stopIds = stops.map((stop) => stop.id).join(',');
+  useEffect(() => {
+    const ids = stopIds.split(',');
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (explicitSelection.current) return;
+      // The preview is sticky beside the findings on desktop, so its screen
+      // position cannot identify the current section while scrolling.
+      const positions = ids.filter((id) => id !== 'resume-evidence-panel' || !window.matchMedia('(min-width: 1024px)').matches)
+        .map((id) => ({ id, top: document.getElementById(id)?.getBoundingClientRect().top }));
+      const reached = positions.filter((p): p is { id: string; top: number } => p.top !== undefined && p.top <= 100);
+      if (!reached.length) return;
+      const closest = Math.max(...reached.map((p) => p.top));
+      const candidates = reached.filter((p) => Math.abs(p.top - closest) < 4);
+      setActive((previous) => candidates.some((p) => p.id === previous) ? previous : candidates[0].id);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const resumeTracking = () => { explicitSelection.current = false; };
+    const onKey = (event: KeyboardEvent) => {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) resumeTracking();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    window.addEventListener('wheel', resumeTracking, { passive: true });
+    window.addEventListener('touchstart', resumeTracking, { passive: true });
+    window.addEventListener('pointerdown', resumeTracking, { passive: true });
+    window.addEventListener('keydown', onKey);
+    onScroll();
+    return () => {
+      window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll);
+      window.removeEventListener('wheel', resumeTracking); window.removeEventListener('touchstart', resumeTracking);
+      window.removeEventListener('pointerdown', resumeTracking); window.removeEventListener('keydown', onKey);
+      cancelAnimationFrame(frame);
+    };
+  }, [stopIds]);
+  return <nav aria-label="Report sections" className={`${motion.navigation} flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-sm`}>
+    {stops.map((stop) => <a key={stop.id} href={`#${stop.id}`} aria-current={active === stop.id ? 'location' : undefined}
+      onClick={(event) => {
+        const target = document.getElementById(stop.id);
+        if (!target) return;
+        event.preventDefault();
+        explicitSelection.current = true;
+        setActive(stop.id);
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      }}
+      className={`${motion.navLink} shrink-0 rounded-xl px-3 py-2 text-xs font-bold focus-visible:outline-2 focus-visible:outline-teal-700 ${active === stop.id ? 'bg-[#102824] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}>{stop.label}</a>)}
+  </nav>;
+}
 
 const criteria = {
   sectionStructure: 'Section structure',
@@ -131,7 +188,12 @@ export function AtsScanReport({
 }) {
   const [selection, choose] = useState<{ quote: string } | null>(null);
   const [wide, setWide] = useState(false);
-  const select = (quote: string) => choose({ quote });
+  const select = (quote: string) => {
+    choose({ quote });
+    const panel = document.getElementById('resume-evidence-panel');
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  };
   if (!report)
     return (
       <div role="alert">
@@ -146,9 +208,16 @@ export function AtsScanReport({
     .sort((a, b) => Number(b.status === 'fail') - Number(a.status === 'fail'));
   const passed = checks.filter((c) => c.status === 'pass');
   const skipped = checks.filter((c) => c.status === 'info');
+  const stops = [
+    { id: 'ats-report-score', label: 'Score' },
+    { id: 'ats-report-findings', label: 'Findings' },
+    ...(passed.length ? [{ id: 'ats-report-passed', label: 'Passed checks' }] : []),
+    { id: 'resume-evidence-panel', label: 'Resume preview' },
+  ];
   return (
     <div className="min-w-0 space-y-5 break-words text-slate-900 [overflow-wrap:anywhere]">
-      <section className={card + ' flex flex-wrap items-start gap-5'}>
+      <ReportNavigation stops={stops} />
+      <section id="ats-report-score" tabIndex={-1} className={`${card} ${motion.reveal} scroll-mt-24 flex flex-wrap items-start gap-5 focus:outline-none`}>
         <AtsScoreRing score={result.overallScore} size={102} />
         <div className="min-w-0 flex-1 basis-60">
           <p className="text-xs font-semibold uppercase tracking-widest text-teal-800">
@@ -208,7 +277,7 @@ export function AtsScanReport({
           'grid min-w-0 items-start gap-5 ' + (wide ? '' : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')
         }
       >
-        <div className="min-w-0 space-y-4">
+        <div id="ats-report-findings" tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-4 focus:outline-none">
           <h3 className="text-lg font-bold">Priority findings</h3>
           {issues.length === 0 && (
             <p>
@@ -216,7 +285,7 @@ export function AtsScanReport({
             </p>
           )}
           {issues.map((c, i) => (
-            <details key={c.id} id={'check-' + c.id} className={card} open={i < 2}>
+            <details key={c.id} id={'check-' + c.id} className={`${card} ${motion.reveal}`} style={{ '--reveal-delay': `${Math.min(i, 4) * 55}ms` } as CSSProperties} open={i < 2}>
               <summary className="cursor-pointer font-semibold">
                 <span className="text-amber-800">{i + 1}. </span>
                 {c.label}
@@ -249,7 +318,7 @@ export function AtsScanReport({
             </section>
           )}
           {passed.length > 0 && (
-            <section className={card}>
+            <section id="ats-report-passed" tabIndex={-1} className={`${card} scroll-mt-24 focus:outline-none`}>
               <h3 className="mb-2 font-bold">Checks without concerns</h3>
               {passed.map((c) => (
                 <details key={c.id} className="border-t border-slate-100 py-2 text-sm">
@@ -314,7 +383,8 @@ export function AtsScanReport({
         </div>
         <div
           id="resume-evidence-panel"
-          className={'min-w-0 space-y-2 ' + (wide ? 'lg:row-start-1' : 'lg:sticky lg:top-2')}
+          tabIndex={-1}
+          className={'min-w-0 scroll-mt-24 space-y-2 focus:outline-none ' + (wide ? 'lg:row-start-1' : 'lg:sticky lg:top-20')}
         >
           <button type="button" className={button + ' hidden lg:block'} onClick={() => setWide(!wide)}>
             {wide ? 'Side by side' : 'Full width preview'}
