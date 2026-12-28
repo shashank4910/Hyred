@@ -32,7 +32,7 @@ export default function AtsScoreCheckerLandingPage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       <header className={styles.header}>
         <Link href="/" className={styles.brand}><span aria-hidden>H</span>Hyred</Link>
-        <Link className={styles.signIn} href="/login">Sign in <ArrowUpRight size={17} aria-hidden /></Link>
+        <button className={styles.signIn} type="submit" form="ats-sign-in">Sign in <ArrowUpRight size={17} aria-hidden /></button>
       </header>
       <main className="bg-[#f4f8f4] px-4 pb-16 pt-10 sm:pt-16">
         <div className="mx-auto max-w-4xl">

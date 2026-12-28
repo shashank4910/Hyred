@@ -202,6 +202,7 @@ export function AtsReportRail({
   selectedWeaknessId,
   onSelectCheck,
   showUpgrade = true,
+  signInForm,
   className = '',
   statusByWeaknessId,
   progressByWeaknessId,
@@ -210,6 +211,7 @@ export function AtsReportRail({
   selectedWeaknessId?: string | null;
   onSelectCheck?: (check: AtsReportCheck) => void;
   showUpgrade?: boolean;
+  signInForm?: string;
   className?: string;
   statusByWeaknessId?: Record<string, FixState>;
   progressByWeaknessId?: Record<string, number>;
@@ -256,12 +258,16 @@ export function AtsReportRail({
 
       {showUpgrade && report.categories.some((c) => c.locked) && (
         <div className="border-t border-outline-variant/25 p-3">
-          <Link
+          {signInForm ? (
+            <button form={signInForm} type="submit" className="h-11 w-full cursor-pointer rounded-xl bg-primary text-sm font-semibold text-on-primary">
+              Sign in to continue
+            </button>
+          ) : <Link
             href={PREMIUM_UPGRADE_PATH}
             className="flex h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-primary text-sm font-semibold text-on-primary transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
           >
             Unlock full report
-          </Link>
+          </Link>}
           <p className="mt-2 text-center text-[10px] leading-relaxed text-text-muted">
             Free: Content, Sections, ATS Essentials. Premium unlocks HR, Bias, Seniority & Tailoring.
           </p>
@@ -273,9 +279,11 @@ export function AtsReportRail({
 
 export function AtsIssueDetail({
   check,
+  signInForm,
   onFix,
 }: {
   check: AtsReportCheck;
+  signInForm?: string;
   onFix?: () => void;
 }) {
   const meta = statusMeta(check.status);
@@ -288,12 +296,16 @@ export function AtsIssueDetail({
           <h3 className="font-headline text-lg font-bold text-on-surface">{check.label}</h3>
         </div>
         <p className="mt-2 text-sm text-on-surface-variant">{check.detail}</p>
-        <Link
+        {signInForm ? (
+          <button form={signInForm} type="submit" className="mt-5 h-11 cursor-pointer rounded-xl bg-primary px-5 text-sm font-semibold text-on-primary">
+            Sign in with this resume
+          </button>
+        ) : <Link
           href={PREMIUM_UPGRADE_PATH}
           className="mt-5 inline-flex h-11 cursor-pointer items-center rounded-xl bg-primary px-5 text-sm font-semibold text-on-primary"
         >
           Unlock with Premium
-        </Link>
+        </Link>}
       </div>
     );
   }
