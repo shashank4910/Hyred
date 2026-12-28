@@ -11,9 +11,14 @@ export default async function LoginPage({
 }) {
   const sp = await searchParams;
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-background">
+    <div className="relative min-h-screen flex items-center justify-center px-4 bg-background overflow-hidden">
+      <div className="bg-motion-grid">
+        <div className="mg-glow" />
+        <div className="mg-pattern" />
+        <div className="mg-pattern-cross" />
+      </div>
       <ToastCleanupOnLogin />
-      <div className="w-full max-w-sm space-y-6">
+      <div className="relative z-10 w-full max-w-sm space-y-6">
         <div className="text-center space-y-3">
           <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-primary text-on-primary">
             <span className="text-xl font-bold">H</span>

@@ -227,3 +227,34 @@ input[type="range"] {
 .legal-prose strong {
   @apply font-medium text-on-surface;
 }
+
+/* ===== MotionGrid Background ===== */
+@keyframes mgDriftA {
+  0% { background-position: 0 0; }
+  100% { background-position: 40px 40px; }
+}
+@keyframes mgDriftB {
+  0% { background-position: 0 0; }
+  100% { background-position: -40px 40px; }
+}
+
+.bg-motion-grid {
+  @apply absolute inset-0 pointer-events-none overflow-hidden z-0;
+  background: linear-gradient(180deg, #f5f1e7 0%, #FFFFFF 60%);
+}
+.mg-glow {
+  @apply absolute inset-0;
+  background: radial-gradient(90% 70% at 78% 4%, rgba(114,211,95,0.15) 0%, rgba(114,211,95,0.04) 40%, transparent 68%);
+}
+.mg-pattern {
+  @apply absolute inset-0 opacity-[0.45];
+  background-image: repeating-linear-gradient(45deg, rgba(16,29,27,0.10) 0, rgba(16,29,27,0.10) 1px, transparent 1px, transparent 22px);
+  background-size: 40px 40px;
+  animation: mgDriftA 24s linear infinite;
+}
+.mg-pattern-cross {
+  @apply absolute inset-0 opacity-[0.35];
+  background-image: repeating-linear-gradient(-45deg, rgba(16,29,27,0.08) 0, rgba(16,29,27,0.08) 1px, transparent 1px, transparent 22px);
+  background-size: 40px 40px;
+  animation: mgDriftB 32s linear infinite;
+}

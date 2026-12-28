@@ -92,7 +92,13 @@ export default function AtsScoreCheckerLandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f9f9ff]">
+    <div className="relative min-h-screen bg-[#f9f9ff] overflow-hidden">
+      <div className="bg-motion-grid">
+        <div className="mg-glow" />
+        <div className="mg-pattern" />
+        <div className="mg-pattern-cross" />
+      </div>
+
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
@@ -122,16 +128,16 @@ export default function AtsScoreCheckerLandingPage() {
       </nav>
 
       {/* Hero */}
-      <header className="bg-gradient-to-br from-[#006a65] to-[#2cc9c0] text-white">
+      <header className="relative z-10 text-on-surface">
         <div className="max-w-4xl mx-auto px-4 py-16 sm:py-20 text-center">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/10 rounded-full text-sm mb-6">
-            <Shield className="w-4 h-4 text-yellow-300" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-surface-container rounded-full text-sm mb-6">
+            <Shield className="w-4 h-4 text-primary" />
             100% Free - No Sign-up Required
           </div>
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight mb-4">
-            Check Your <span className="text-yellow-200">ATS Resume Score</span>
+          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight mb-4 text-ink">
+            Check Your <span className="text-primary">ATS Resume Score</span>
           </h1>
-          <p className="text-lg sm:text-xl text-white/80 max-w-2xl mx-auto mb-8">
+          <p className="text-lg sm:text-xl text-muted max-w-2xl mx-auto mb-8">
             75% of resumes are rejected by ATS before a human sees them. Find out
             if yours makes the cut with our free ATS score checker.
           </p>

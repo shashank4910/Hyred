@@ -87,7 +87,12 @@ export function AppShell({
   const activeHref = nav.find((item) => isActive(item.href))?.href ?? '/';
 
   return (
-    <div className="min-h-screen bg-background text-on-surface">
+    <div className="relative min-h-screen bg-background text-on-surface overflow-hidden">
+      <div className="bg-motion-grid">
+        <div className="mg-glow" />
+        <div className="mg-pattern" />
+        <div className="mg-pattern-cross" />
+      </div>
       <header className="fixed inset-x-3 top-3 z-[60] flex flex-col gap-2 rounded-full bg-white px-3 py-2 shadow-card sm:inset-x-6 sm:px-4 lg:rounded-[32px]">
         <div className="flex items-center gap-3">
           <Link href="/" className="flex shrink-0 items-center gap-2.5 pl-1">
@@ -192,7 +197,7 @@ export function AppShell({
       </nav>
 
 
-      <main className="relative z-0 mx-auto w-full min-w-0 max-w-[1440px] px-4 pb-28 pt-24 sm:px-6 lg:px-8 lg:pb-12 lg:pt-36">
+      <main className="relative z-10 mx-auto w-full min-w-0 max-w-[1440px] px-4 pb-28 pt-24 sm:px-6 lg:px-8 lg:pb-12 lg:pt-36">
         {children}
       </main>
     </div>
