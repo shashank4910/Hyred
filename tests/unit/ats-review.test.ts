@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { timeline, reviewExtras, finishReview } from '../../lib/ats-review';
+import { compareDraft } from '../../lib/ats-changes';
+import { checkAtsCompatibility } from '../../lib/ats-checker';
+import { buildFactChecks } from '../../lib/ats-fact-checks';
+import { parseResumeStructure } from '../../lib/ats-resume-parse';
+
+const text =
+  'Alex Example\nPerformance Engineer\nEXPERIENCE\nLead\nJan 2023 - Present\n- Migrated 40 scripts in 2 months, reducing license costs.\n- Reduced latency by 35%.\nEDUCATION\n2020';
+const result = checkAtsCompatibility(text);
+test('separate scope and results, count one check, and preserve source evidence', () => {
+  const report = finishReview(
+    [
+      {
+        id: 'content',
+        label: 'Writing',
+        score: 88,
+        locked: false,
+        tier: 'free',
+        issueCount: 4,
+        checks: [
+          {
+            id: 'semantic-impact',
+            label: 'impact',
+            status: 'warn',
+            score: 58,
+            summary: '4 issues',
+            detail: 'No numbers',
+            quotes: [
+              { text: text.split('\n')[5] },
+              { text: text.split('\n')[6] },
+              { text: 'Never appeared in source' },
+            ],
+          },
+        ],
+      },
+    ],
+    result,
+    text,
+  );
+  const item = report.categories[0].checks[0];
+  assert.equal(item.score, undefined);
+  assert.equal(item.quotes?.length, 1);
+  assert.match(item.quotes![0].tip!, /scope is quantified/);
+  assert.equal(report.issueCount, 1);
+  assert.equal(report.overallScore, result.overallScore);
+  assert.ok(report.highlights?.[0].includes('35%'));
+});
+test('unknown, overlapping and disjoint periods', () => {
+  assert.equal(timeline(text).status, 'info');
+  const prior = 'EXPERIENCE\nJan 2019 - Jun 2021\nJan 2020 - Jul 2020\n';
+  assert.equal(timeline(prior + 'Jul 2021 - Present').status, 'pass');
+  assert.match(timeline(prior + 'Jan 2023 - Present').detail, /18 months/);
+  assert.equal(timeline(prior + '2023 - 2024').status, 'info');
+});
+test('unavailable and comparable targets', () => {
+  assert.ok(reviewExtras(text, result).tailoring.every((c) => c.status === 'info'));
+  assert.equal(
+    reviewExtras(text, result, 'Job title: Performance Engineer').tailoring[1].status,
+    'pass',
+  );
+  assert.equal(reviewExtras(text, result, 'Job title: Data Analyst').tailoring[1].status, 'warn');
+});
+test('length has no 1200-word cliff and extraction reports a missing PDF page', () => {
+  const scores = [1199, 1200, 1201].map(
+    (n) => checkAtsCompatibility('example '.repeat(n)).breakdown.lengthReadability.score,
+  );
+  assert.equal(new Set(scores).size, 1);
+  const checks = buildFactChecks(parseResumeStructure(text), result);
+  const report = finishReview(
+    [
+      {
+        id: 'content',
+        tier: 'free',
+        label: 'Structure',
+        score: null,
+        issueCount: 0,
+        locked: false,
+        checks,
+      },
+    ],
+    result,
+    text,
+    [40, 0],
+  );
+  assert.match(checks.find((c) => c.id === 'fact-parse')!.detail, /page\(s\) 2/);
+  assert.ok(!('parseRatePercent' in report));
+});
+test('small edits, formatting and unchanged drafts are distinct', () => {
+  assert.equal(compareDraft(text, text).unchanged, true);
+  assert.equal(compareDraft(text, text.replace('\n', ' ')).layout, true);
+  const minor = compareDraft(text, text.replace('Lead', 'Team Lead'));
+  assert.match(minor.label, /Small wording/);
+  assert.deepEqual(minor.after, ['Team Lead']);
+  assert.deepEqual(minor.before, ['Lead']);
+});

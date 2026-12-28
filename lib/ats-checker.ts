@@ -990,7 +990,7 @@ function scoreLengthReadability(text: string): CriterionResult {
   // Word count bands — ideal 350–1400; concise 180–349 OK when structure is strong.
   if (wordCount >= 350 && wordCount <= 1400) {
     score += 50;
-    good.push(`Resume length is ideal (~${wordCount} words, ~1-2 pages).`);
+    good.push(`Resume length falls within the review range.`);
   } else if (wordCount >= 250 && wordCount < 350) {
     score += conciseButComplete ? 45 : 38;
     if (conciseButComplete) {
@@ -1006,14 +1006,14 @@ function scoreLengthReadability(text: string): CriterionResult {
       issues.push(`On the shorter side (~${wordCount} words) but acceptable for early-career.`);
     }
   } else if (wordCount > 1400 && wordCount <= 1700) {
-    score += 35;
+    score += Math.round(50 - (wordCount - 1400) / 15);
     issues.push(`Slightly long (~${wordCount} words). Consider tightening to 2 pages if possible.`);
   } else if (wordCount < 180) {
     score += 15;
     issues.push(`Very short (~${wordCount} words). ATS needs more content to match against.`);
   } else {
-    score += 15;
-    issues.push(`Very long (~${wordCount} words). Over 2 pages may cause ATS truncation.`);
+    score += Math.max(15, Math.round(30 - (wordCount - 1700) / 15));
+    issues.push(`Very long (~${wordCount} words). Trim repeated responsibilities first.`);
   }
 
   // Line density: too many short lines = sparse content

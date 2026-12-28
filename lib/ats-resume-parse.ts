@@ -253,7 +253,5 @@ export function resumeContainsEvidence(haystack: string, needle: string): boolea
   const hFlat = h.replace(/\s+/g, ' ').toLowerCase();
   const nFlat = n.replace(/\s+/g, ' ').toLowerCase();
   if (hFlat.includes(nFlat)) return true;
-  // Short prefix match for truncated quotes
-  if (nFlat.length >= 24 && hFlat.includes(nFlat.slice(0, 48))) return true;
   return false;
 }

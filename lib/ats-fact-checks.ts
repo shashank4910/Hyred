@@ -43,13 +43,6 @@ export function buildFactChecks(
   result: AtsCheckResult,
 ): AtsReportCheck[] {
   const checks: AtsReportCheck[] = [];
-  const parsePct =
-    result.parseQuality === 'good'
-      ? 90 + Math.min(9, Math.floor(result.overallScore / 12))
-      : result.parseQuality === 'degraded'
-        ? 55 + Math.floor(result.overallScore / 5)
-        : 25;
-
   const parseStatus: AtsReportCheck['status'] =
     result.parseQuality === 'good'
       ? 'pass'
@@ -60,16 +53,11 @@ export function buildFactChecks(
   checks.push({
     id: 'fact-parse',
     criterionKey: 'parse',
-    label: 'ATS Parse Rate',
-    score: parsePct,
+    label: 'Text extraction',
     status: parseStatus,
     summary: statusSummary(parseStatus),
-    education:
-      'An ATS reads your resume as plain text before a human sees it. If it can’t parse your file cleanly, your skills never reach the recruiter.',
-    detail:
-      result.parseWarning ??
-      `We read about ${parsePct}% of your resume clearly — a high parse rate helps ATS systems surface your skills.`,
-    passText: `We parsed ${parsePct}% of your resume cleanly (${parsed.wordCount} words extracted).`,
+    detail: result.parseWarning ?? `Extracted ${parsed.wordCount} words. Compare reading order with the original, especially across columns.`,
+    emptyHint: null,
   });
 
   // Contact — status driven by missing required fields (email + phone), LinkedIn warn
@@ -157,16 +145,13 @@ export function buildFactChecks(
   // Bullets vs prose
   const bulletStatus: AtsReportCheck['status'] =
     parsed.bulletCount >= 4 ? 'pass' : parsed.bulletCount >= 1 ? 'warn' : 'fail';
-  const bulletScore =
-    parsed.bulletCount >= 4 ? 90 : parsed.bulletCount >= 1 ? 55 : 15;
   const proseQuotes = parsed.proseDutyLines.slice(0, 3).map((t) => ({ text: t }));
 
   checks.push({
     id: 'fact-bullets',
     weaknessId: 'bulletQuality',
     criterionKey: 'bulletQuality',
-    label: 'Bullets Consistency',
-    score: bulletScore,
+    label: 'Bullet structure',
     status: bulletStatus,
     summary: statusSummary(
       bulletStatus,
@@ -186,21 +171,17 @@ export function buildFactChecks(
 
   // Dates — MM/YYYY and Month YYYY both pass; only year-only tenure lines warn
   let dateStatus: AtsReportCheck['status'] = 'pass';
-  let dateScore = 90;
   let dateDetail = 'Your dates include months — ATS can compute experience correctly.';
   const dateQuotes: Array<{ text: string }> = [];
 
   if (parsed.dateTokens.length === 0) {
     dateStatus = 'warn';
-    dateScore = 50;
     dateDetail = 'Few or no date tokens found. Add Month/Year (or MM/YYYY) on each role.';
   } else if (parsed.hasMonthInDates) {
     dateStatus = 'pass';
-    dateScore = 90;
-    dateDetail = 'Dates use month+year (e.g. MM/YYYY or Month YYYY) — ATS can parse tenure.';
+    dateDetail = 'Found month and year dates in the extracted text.';
   } else if (parsed.yearOnlyDateLines.length > 0) {
     dateStatus = 'warn';
-    dateScore = 55;
     dateDetail =
       'Some tenure lines show years only. Prefer MM/YYYY or Month YYYY so ATS doesn’t under-count experience.';
     dateQuotes.push(...parsed.yearOnlyDateLines.slice(0, 3).map((t) => ({ text: t })));
@@ -210,8 +191,7 @@ export function buildFactChecks(
     id: 'fact-dates',
     weaknessId: 'dateConsistency',
     criterionKey: 'dateConsistency',
-    label: 'Dates & Links',
-    score: dateScore,
+    label: 'Date format',
     status: dateStatus,
     summary: statusSummary(dateStatus, dateQuotes.length),
     education:
@@ -223,35 +203,15 @@ export function buildFactChecks(
 
   // Length
   const wc = parsed.wordCount;
-  let lengthStatus: AtsReportCheck['status'] = 'pass';
-  let lengthScore = 85;
-  let lengthDetail = `At ${wc} words, your resume length sits in a readable range.`;
-  if (wc < 150) {
-    lengthStatus = 'fail';
-    lengthScore = 30;
-    lengthDetail = `Very short (${wc} words) — ATS may treat this as incomplete.`;
-  } else if (wc < 250) {
-    lengthStatus = 'warn';
-    lengthScore = 55;
-    lengthDetail = `Light on content (${wc} words). Aim for a focused 400–800 words for experienced roles.`;
-  } else if (wc > 1200) {
-    lengthStatus = 'warn';
-    lengthScore = 55;
-    lengthDetail = `Long (${wc} words). Tighten to 1–2 pages so recruiters finish reading.`;
-  }
-
+  const short = wc < 180 && parsed.bulletCount < 4;
+  const long = wc > 1400;
   checks.push({
-    id: 'fact-length',
-    weaknessId: 'lengthReadability',
-    criterionKey: 'lengthReadability',
-    label: 'Length & Density',
-    score: lengthScore,
-    status: lengthStatus,
-    summary: statusSummary(lengthStatus, lengthStatus === 'pass' ? 0 : 1),
-    education:
-      'Recruiters give a resume 6–8 seconds on the first pass. The right length decides whether they keep reading.',
-    detail: lengthDetail,
-    passText: lengthDetail,
+    id: 'fact-length', weaknessId: 'lengthReadability', criterionKey: 'lengthReadability',
+    label: 'Length and focus', status: short || long ? 'warn' : 'pass',
+    summary: wc + ' words', emptyHint: null,
+    detail: wc + ' words. ' + (short ? 'Add the purpose and outcome of a recent project if this is the whole resume.'
+      : long ? 'Shorten older roles first. Combine repeated duties and keep distinct outcomes.'
+      : 'Keep recent achievements and remove repeated tasks before cutting examples of results.'),
   });
 
   // File format
@@ -283,7 +243,7 @@ export function buildFactChecks(
     id: 'fact-format',
     weaknessId: 'formatCleanliness',
     criterionKey: 'formatCleanliness',
-    label: 'Design & Format',
+    label: 'Extracted text layout',
     score: fmtScore,
     status: fmtStatus,
     summary: statusSummary(fmtStatus, fmtStatus === 'pass' ? 0 : 1),

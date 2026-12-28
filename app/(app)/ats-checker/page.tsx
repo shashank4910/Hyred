@@ -19,6 +19,7 @@ import {
   Shield,
 } from 'lucide-react';
 import type { AtsCheckResult } from '@/lib/ats-checker';
+import {copyReview} from '@/lib/ats-review';
 import type { AtsReport } from '@/lib/ats-report';
 import { blobUrlToDataUrl, writeAtsFixSession } from '@/lib/ats-fix-session';
 import { takeScan } from '@/lib/ats-signin';
@@ -296,7 +297,13 @@ export default function AtsCheckerPage() {
     if (draft.pdf) setOriginalFile({url: draft.pdf, kind: 'pdf'});
     if (draft.docx) setOriginalFile({url: draft.docx, kind: 'docx'});
     setRestored(true);
-    if (draft.checked) void handleCheck(draft.resume, undefined, draft.job, draft.filename);
+    if (draft.checked) {
+      const url=draft.pdf||draft.docx;
+      if(url && draft.filename && /^data:.*;base64,/.test(url)){
+        const bytes=Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0));
+        void handleCheck(draft.resume,new File([bytes],draft.filename,{type:draft.pdf?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),draft.job,draft.filename);
+      } else void handleCheck(draft.resume,undefined,draft.job,draft.filename);
+    }
   }, [handleCheck]);
 
   // ── File handlers ─────────────────────────────────────────────
@@ -376,24 +383,8 @@ export default function AtsCheckerPage() {
 
   const copyResults = useCallback(() => {
     if (!result) return;
-    const text = [
-      `ATS Resume Score: ${result.overallScore}/100`,
-      '',
-      'Breakdown:',
-      ...BREAKDOWN_COPY_LABELS.map((c) => {
-        const cr = result.breakdown[c.key];
-        return `  ${c.label}: ${cr.score}/100 - ${cr.feedback}`;
-      }),
-      '',
-      'Top Improvements:',
-      ...result.topImprovements.map((imp, i) => `  ${i + 1}. ${imp}`),
-      '',
-      ...(result.jdMatch ? [
-        `JD Keyword Match: ${result.jdMatch.matchScore}%`,
-        `Matched: ${result.jdMatch.matched.length} keywords`,
-        `Missing: ${result.jdMatch.missing.length} keywords`,
-      ] : []),
-    ].join('\n');
+    if(!serverReport)return;
+    const text=copyReview(serverReport);
 
     const copyToClipboard = async (txt: string) => {
       try {
@@ -414,7 +405,7 @@ export default function AtsCheckerPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
-  }, [result]);
+  }, [result,serverReport]);
 
   // ── Milestone config ──────────────────────────────────────────
 

@@ -1,3 +1,4 @@
+import { finishReview } from './ats-review';
 /**
  * Evidence-grounded ATS orchestrator.
  * Layer A (facts) + Layer B (semantic LLM) → Layer C (gate) → AtsReport.
@@ -9,7 +10,7 @@ import {
 } from './ats-checker';
 import { buildFactChecks } from './ats-fact-checks';
 import { gateAtsChecks } from './ats-consistency';
-import { parseResumeStructure } from './ats-resume-parse';
+import { parseResumeStructure, resumeContainsEvidence } from './ats-resume-parse';
 import { runSemanticReview } from './ats-semantic-review';
 import {
   buildAtsReport,
@@ -34,6 +35,7 @@ export interface EvidenceAtsResult {
 
 export interface RunEvidenceAtsOptions {
   filename?: string;
+  pageWords?:number[];
   jobDescription?: string;
   profileId?: string;
   /** structural = zero LLM (public); hybrid = facts + semantic LLM (logged-in) */
@@ -41,19 +43,6 @@ export interface RunEvidenceAtsOptions {
   chatFn?: typeof chat;
   /** Inject semantic checks in tests without calling LLM */
   semanticChecks?: AtsReportCheck[];
-}
-
-function avg(scores: number[]): number {
-  if (scores.length === 0) return 0;
-  return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-}
-
-function scoreOf(check: AtsReportCheck): number {
-  if (typeof check.score === 'number') return check.score;
-  if (check.status === 'pass') return 88;
-  if (check.status === 'warn') return 58;
-  if (check.status === 'fail') return 28;
-  return 0;
 }
 
 function issueCount(checks: AtsReportCheck[]): number {
@@ -78,7 +67,7 @@ function category(
     id,
     label,
     tier,
-    score: avg(checks.map(scoreOf)),
+    score: null,
     locked: false,
     issueCount: issueCount(checks),
     checks,
@@ -168,113 +157,6 @@ export function dedupeContentChecks(checks: AtsReportCheck[]): AtsReportCheck[] 
   return checks.filter((c) => byId.has(c.id));
 }
 
-/**
- * Align premium heuristic cards with gated semantic facts so the report
- * does not contradict itself (e.g. Skills pass + Seniority “only 2 skills”).
- */
-export function reconcilePremiumWithGated(
-  premium: AtsReportCategory[],
-  gated: AtsReportCheck[],
-): void {
-  const skills = gated.find((c) => c.id === 'semantic-skills');
-  const impact = gated.find((c) => c.id === 'semantic-impact');
-  const repetition = gated.find((c) => c.id === 'semantic-repetition');
-  const vague = gated.find((c) => c.id === 'semantic-vague');
-  const fillerFail =
-    (repetition != null &&
-      (repetition.status === 'fail' || repetition.status === 'warn') &&
-      mentionsInvolved(repetition)) ||
-    (vague != null &&
-      (vague.status === 'fail' || vague.status === 'warn') &&
-      mentionsInvolved(vague));
-
-  for (const cat of premium) {
-    cat.checks = cat.checks.map((check) => {
-      if (check.id === 'sen-skill-evidence' && skills?.status === 'pass') {
-        const skillLabels = (skills.foundItems ?? [])
-          .filter((f) => f.ok)
-          .map((f) => f.label)
-          .slice(0, 6);
-        return {
-          ...check,
-          status: 'pass' as const,
-          summary: 'No issues',
-          score: typeof skills.score === 'number' ? skills.score : 88,
-          detail:
-            skillLabels.length > 0
-              ? `Concrete skills show up in your resume: ${skillLabels.join(', ')}.`
-              : skills.detail ||
-                'Concrete technical skills show up in your resume (same as Content → Skills).',
-          foundItems: skills.foundItems,
-          emptyHint: null,
-        };
-      }
-
-      if (check.id === 'hr-credibility' && fillerFail && check.status === 'pass') {
-        const source =
-          repetition &&
-          (repetition.status === 'fail' || repetition.status === 'warn') &&
-          mentionsInvolved(repetition)
-            ? repetition
-            : vague;
-        if (!source) return check;
-        return {
-          ...check,
-          status: source.status === 'fail' ? ('fail' as const) : ('warn' as const),
-          summary: source.status === 'fail' ? '1 issue' : '1 tip',
-          detail:
-            source.detail ||
-            'Duty filler (“involved in”) weakens credibility — swap for outcomes.',
-          quotes: source.quotes?.slice(0, 2) ?? check.quotes,
-          repetitions: source.repetitions ?? check.repetitions,
-        };
-      }
-
-      if (
-        check.id === 'hr-interview' &&
-        impact &&
-        (impact.status === 'fail' || impact.status === 'warn')
-      ) {
-        return {
-          ...check,
-          status: 'warn' as const,
-          summary: '1 tip',
-          detail:
-            check.detail ||
-            'Thin metrics invite hard interview follow-ups. Add numbers recruiters can probe.',
-          quotes: impact.quotes?.slice(0, 2) ?? check.quotes,
-          emptyHint: null,
-        };
-      }
-
-      // Action Verbs in Tailoring overlaps Content repetition when “involved” dominates
-      if (
-        check.id === 'tailor-verbs' &&
-        fillerFail &&
-        (check.status === 'fail' || check.status === 'warn')
-      ) {
-        return {
-          ...check,
-          status: 'warn' as const,
-          summary: 'See Content → Repetition',
-          detail:
-            'Duty fillers like “involved in” crowd out strong verbs. Fix that first — then lead with built / validated / delivered.',
-          quotes: repetition?.quotes?.slice(0, 1) ?? check.quotes,
-          emptyHint: null,
-        };
-      }
-
-      return check;
-    });
-    cat.issueCount = issueCount(cat.checks);
-    cat.score = avg(cat.checks.map(scoreOf));
-  }
-}
-
-/**
- * Prefer LLM heading quotes when grounded, but never drop a section the
- * token fallback already found. Incomplete LLM maps must not wipe facts.
- */
 export function mergeSectionChecks(
   fact?: AtsReportCheck,
   semantic?: AtsReportCheck,
@@ -384,7 +266,7 @@ export function assembleEvidenceReport(
   gated: AtsReportCheck[],
   legacy: AtsCheckResult,
   resumeText: string,
-  opts: { isPremium?: boolean } = {},
+  opts: { isPremium?: boolean; jobDescription?:string; pageWords?:number[]; semantic?:boolean } = {},
 ): AtsReport {
   const content = dedupeContentChecks(
     pick(gated, [
@@ -434,25 +316,18 @@ export function assembleEvidenceReport(
   const ats = pick(gated, ['fact-file', 'fact-format', 'fact-dates', 'fact-length']);
 
   const structural = buildAtsReport(legacy, resumeText, {
-    isPremium: Boolean(opts.isPremium),
+    isPremium: Boolean(opts.isPremium), jobDescription:opts.jobDescription,
   });
   const premium = structural.categories.filter((c) => c.tier === 'premium');
-  reconcilePremiumWithGated(premium, gated);
-
-  // Only surface semantic-jd when a real JD was scored — never a green "Job description" with no JD
-  const jdCheck = legacy.jdMatch
-    ? gated.find((c) => c.id === 'semantic-jd')
-    : undefined;
-  if (jdCheck) {
-    const tailor = premium.find((c) => c.id === 'tailoring');
-    if (tailor && !tailor.locked) {
-      tailor.checks = [
-        jdCheck,
-        ...tailor.checks.filter((c) => c.id !== 'tailor-hard' && c.id !== 'tailor-teaser'),
-      ];
-      tailor.issueCount = issueCount(tailor.checks);
-      tailor.score = avg(tailor.checks.map(scoreOf));
-    }
+  const skills = gated.find(c=>c.id==='semantic-skills'&&c.status==='pass');
+  if (skills && opts.isPremium) {
+    const names=(skills.foundItems??[]).filter(f=>f.ok && resumeContainsEvidence(resumeText,f.label)).map(f=>f.label);
+    const work=resumeText.split(/\n/).filter(l=>/^\s*[-•*]/.test(l) && l.length>38 && names.some(n=>resumeContainsEvidence(l,n))).slice(0,2);
+    if(names.length)premium.find(c=>c.id==='seniority')?.checks.push({
+      id:'sen-skill-evidence',label:'Skills in use',status:work.length?'pass':'info',
+      summary:work.length?'Examples':'Not assessed', detail:'Tools mentioned: '+names.join(', ')+'. '+(work.length?'Compare these examples with your target role.':'Show where you used a tool in a project.'),
+      quotes:work.map(text=>({text}))
+    });
   }
 
   const categories: AtsReportCategory[] = [
@@ -462,31 +337,7 @@ export function assembleEvidenceReport(
     ...premium,
   ];
 
-  const freeIssues = categories
-    .filter((c) => !c.locked)
-    .reduce((n, c) => n + c.issueCount, 0);
-
-  const parseCheck = gated.find((c) => c.id === 'fact-parse');
-  const parseRate =
-    typeof parseCheck?.score === 'number'
-      ? parseCheck.score
-      : legacy.parseQuality === 'good'
-        ? 93
-        : 50;
-
-  const freeScores = categories
-    .filter((c) => c.tier === 'free' && c.score != null)
-    .map((c) => c.score as number);
-  const gatedOverall = freeScores.length
-    ? Math.round(avg(freeScores) * 0.7 + legacy.overallScore * 0.3)
-    : legacy.overallScore;
-
-  return {
-    overallScore: Math.max(0, Math.min(100, gatedOverall)),
-    issueCount: freeIssues,
-    parseRatePercent: parseRate,
-    categories,
-  };
+  return finishReview(categories,legacy,resumeText,opts.pageWords,opts.semantic);
 }
 
 /**
@@ -494,7 +345,7 @@ export function assembleEvidenceReport(
  */
 export function runStructuralAts(
   resumeText: string,
-  opts: { filename?: string; jobDescription?: string } = {},
+  opts: { filename?: string; jobDescription?: string; pageWords?:number[] } = {},
 ): EvidenceAtsResult {
   const result = checkAtsCompatibility(
     resumeText,
@@ -503,37 +354,8 @@ export function runStructuralAts(
   );
   const parsed = parseResumeStructure(resumeText);
   const facts = buildFactChecks(parsed, result);
-  // Also fold legacy report semantic-ish checks through gate after stripping
-  // dictionary spelling/repetition from buildAtsReport — use facts-first merge.
-  const legacyReport = buildAtsReport(result, parsed.text, { isPremium: false });
-  const legacyFreeChecks = legacyReport.categories
-    .filter((c) => !c.locked)
-    .flatMap((c) => c.checks)
-    // Drop dictionary-era checks we replaced with facts / hybrid semantics
-    .filter(
-      (c) =>
-        ![
-          'content-spelling',
-          'content-repetition',
-          'content-quantify',
-          'content-bullets',
-          'content-skills',
-          'content-parse',
-          'sec-essential',
-          'sec-contact',
-          'ats-format',
-          'ats-dates',
-          'ats-length',
-          'ats-file',
-        ].includes(c.id),
-    );
-
-  const gated = gateAtsChecks([...facts, ...legacyFreeChecks], parsed.text);
-  const report = assembleEvidenceReport(gated, result, parsed.text, {
-    isPremium: false,
-  });
-  // Keep overallScore aligned with legacy for public widget continuity
-  report.overallScore = result.overallScore;
+  const gated = gateAtsChecks(facts, parsed.text);
+  const report = assembleEvidenceReport(gated, result, parsed.text, { ...opts, isPremium:false });
 
   return {
     engine: 'structural',
@@ -573,7 +395,7 @@ export async function runEvidenceGroundedAts(
 
   const gated = gateAtsChecks([...facts, ...semantic], parsed.text);
   const report = assembleEvidenceReport(gated, result, parsed.text, {
-    isPremium: true,
+    isPremium: true, jobDescription:opts.jobDescription,pageWords:opts.pageWords,semantic:semantic.length>0,
   });
 
   const hybridResult: AtsCheckResult = {
