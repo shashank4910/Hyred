@@ -135,7 +135,8 @@ function extractContact(text: string): ParsedContact {
     .map((l) => l.trim())
     .filter(Boolean)
     .slice(0, 12)
-    .join(' ');
+    .filter(line => !/\b(?:19|20)\d{2}\b/.test(line))
+    .join('\n');
   const location = top.match(
     /\b([A-Z][a-z]{2,}(?:\s[A-Z][a-z]+)?),\s*([A-Z][a-zA-Z]{1,}(?:\s[A-Z][a-z]+)*)\b/,
   )?.[0];

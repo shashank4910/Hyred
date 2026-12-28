@@ -327,7 +327,7 @@ export function finishReview(
         if (missing.length && missingSections.length) return true;
         c.status = missingSections.length ? 'warn' : 'pass';
         c.detail = missingSections.length
-          ? 'Missing required sections: ' +
+          ? 'Could not identify these section headings — ' +
             missingSections.map((f) => f.label).join(', ') +
             '. Check the heading and reading order before adding content. Recognized: ' + c.foundItems.filter(f=>f.ok).map(f=>f.label).join(', ')
           : 'Found the experience, skills and education sections.';
@@ -350,10 +350,13 @@ export function finishReview(
               '. Check the original before adding anything. LinkedIn and location are optional.'
             : 'Confirm these contact details are current.';
       }
-      if (c.id === 'fact-format' && c.status !== 'info')
-        c.detail =
-          (needsReview(c) ? 'Check line breaks and reading order in ATS text. ' : '') +
-          'This checks the extracted text only. Compare columns, tables and spacing with the original.';
+      if (c.id === 'fact-format' && c.status !== 'info') {
+        const advice = result.breakdown.formatCleanliness.feedback;
+        c.detail = !needsReview(c) ? 'No major reading-order issues detected.' :
+          /column|table/i.test(advice)
+            ? 'Columns and tables can separate dates from their roles. Keep each job title, employer and date range together in one column.'
+            : advice;
+      }
       if (c.id === 'fact-dates' && c.status === 'pass')
         c.detail = 'Found month and year dates. Check each role for a start and end month.';
       if (c.id === 'fact-bullets' && c.status === 'pass') {
@@ -368,6 +371,9 @@ export function finishReview(
         if (types.length > 1) {
           c.status = 'warn';
           c.detail += ' Use one style within each list.';
+          c.quotes = text.split('\n').map(line=>line.trim())
+            .filter(line=>/^[-•▪◦*●]\s+\S/.test(line) && line[0] !== types[0])
+            .slice(0, 5).map(text=>({text}));
         }
       }
       if (c.id === 'semantic-impact') {

@@ -1630,7 +1630,7 @@ export function checkAtsCompatibility(
   let parseWarning: string | undefined;
   if (parseQuality === 'unreadable') {
     parseWarning =
-      'Very little readable text was extracted. This is usually a scanned/image PDF — export a text-based PDF or .docx and re-check.';
+      'We found very little readable text. If your resume contains more, check that you can select the words in the original file.';
   } else if (parseQuality === 'degraded') {
     parseWarning = wasReflowed
       ? 'Your resume\'s line structure was hard to read (often from a multi-column or image-heavy layout). We reconstructed it as best we could; structure/bullet/format scores are approximate. For an accurate read, upload a single-column .docx.'

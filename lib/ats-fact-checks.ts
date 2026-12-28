@@ -236,7 +236,7 @@ export function buildFactChecks(
     id: 'fact-format',
     weaknessId: 'formatCleanliness',
     criterionKey: 'formatCleanliness',
-    label: 'Extracted text layout',
+    label: 'Resume layout',
     score: fmtScore,
     status: fmtStatus,
     summary: statusSummary(fmtStatus, fmtStatus === 'pass' ? 0 : 1),

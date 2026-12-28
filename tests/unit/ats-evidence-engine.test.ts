@@ -178,9 +178,9 @@ describe('ats-resume-parse', () => {
     expect(essential?.foundItems?.find((f) => f.label === 'Skills')?.ok).toBe(true);
     expect(essential?.foundItems?.find((f) => f.label === 'Summary')?.ok).toBe(true);
     expect(essential?.foundItems?.find((f) => f.label === 'Education')?.ok).toBe(false);
-    expect(essential?.detail).toMatch(/Missing required sections: Education/);
+    expect(essential?.detail).toMatch(/Could not identify these section headings — Education/);
     expect(essential?.detail).toMatch(/Skills/);
-    expect(essential?.detail).not.toMatch(/Missing required sections: Education, Skills/i);
+    expect(essential?.detail).not.toMatch(/Could not identify these section headings — Education, Skills/i);
   });
 
   it('resumeContainsEvidence matches across whitespace', () => {

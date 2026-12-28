@@ -41,3 +41,26 @@
   .reveal, .ring, .document { animation: none; }
   .navLink { transition: none; }
 }
+
+.highlight {
+  position: absolute;
+  transform-origin: top left;
+  pointer-events: none;
+}
+.highlight, .inline {
+  color: inherit;
+  background-color: rgba(255, 45, 65, .27);
+  box-shadow: 0 1.5px #dc2626;
+  border-radius: 2px;
+}
+.highlight[data-highlight=positive], .inline[data-highlight=positive] {
+  background-color: rgba(0, 186, 142, .25);
+  box-shadow: 0 1.5px #047857;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .highlight, .inline { animation: markIn 320ms ease-out; }
+}
+@keyframes markIn {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
