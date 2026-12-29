@@ -225,8 +225,15 @@ export function workEvidence(text: string) {
   // A measured level or qualitative outcome may not prove a numerical change.
   // Don't ask the writer to add a result to an example that already gives one.
   const alreadyExplained = /(?:[1-9]\d*(?:\.\d+)?\s*%\s*(?:accuracy|uptime|availability|coverage|reliability|satisfaction|precision|recall)|\bfrom\s+(?:days|weeks|hours|minutes)\s+to\s+(?:days|hours|minutes|seconds)\b|\beliminated\b.*\b(?:effort|work|errors?|steps?)\b)/i;
+  // A short, title-cased project name may start with an action verb.
+  // Don't ask the candidate to rewrite the header above their example.
+  const heading = (s: string) => {
+    const words = s.trim().split(/\s+/);
+    return words.length <= 9 && !/[.!?]$/.test(s) &&
+      words.every(w => /^(?:[A-Z0-9]|and$|of$|in$|to$|the$|for$|with$|&$|-)/.test(w));
+  };
   const needsOutcome = unique.filter(
-    (l) => !isOutcome(l) && !forbidden.test(l) && !alreadyExplained.test(l) &&
+    (l) => !isOutcome(l) && !forbidden.test(l) && !alreadyExplained.test(l) && !heading(l) &&
       !/[-,:;]$/.test(l) && l.length >= 22 && !/\b\d+\s*years?\b/i.test(l),
   );
   const terms = termsFromList(skills);
