@@ -113,3 +113,11 @@ test('a genuine change does not require a bullet and a lost heading cannot tripl
   assert.equal(r.breakdown.quantifiableAchievements.score, 100);
   assert.ok(r.detectedIssues.some((d) => d.includes('Skills')));
 });
+
+test('keep demonstrated results and dangling line wraps out of rewrite suggestions',()=>{
+  const evidence=workEvidence(['Experience','- Built a converter with 95% accuracy.',
+    '- Eliminated manual effort and reduced conversion time from days to hours.',
+    '- Built an automated pipeline replacing fourteen steps -',
+    '- Reviewed incident reports for the engineering team.'].join('\n'));
+  assert.deepEqual(evidence.needsOutcome,['Reviewed incident reports for the engineering team.']);
+});
