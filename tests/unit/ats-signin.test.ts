@@ -47,3 +47,12 @@ test('restore Word preview only with document bytes from the current tab',()=>{
   const invalid=storeScan(storage,{...word,docx:'https://example.com/file.docx'}).split('=')[1];
   assert.equal(takeScan(storage,invalid)?.docx,undefined);
 });
+
+test('the selected passage and preview stay in this tab across the sign-in round trip',()=>{
+  const storage=tab();
+  const handoff={...draft,selection:{label:'Evidence',quote:'Analyzed transactions for 25 teams.'},
+    comparison:{before:'Analyzed transactions for 25 teams.',after:'Reviewed transactions for 25 teams.'}};
+  const path=storeScan(storage,handoff);
+  assert.ok(!path.includes('transactions'));
+  assert.deepEqual(takeScan(storage,path.split('=')[1]),handoff);
+});

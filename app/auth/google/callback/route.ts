@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authDb, createSession, setSessionCookie, upsertGoogleUser } from '@/lib/cloudflare-auth';
 import { d1Profile } from '@/lib/d1-resumes';
+import { countReport } from '@/lib/report-usage';
 import { GOOGLE_STATE_COOKIE, googleStateHash, matchesGoogleState, safeAuthNext } from '@/lib/google-oauth';
 
 export const runtime = 'nodejs';
@@ -52,6 +53,7 @@ export async function GET(req: NextRequest) {
     const session = await createSession(db, user.id);
     const response = finish(new URL(safeAuthNext(stateRow.next_path), url.origin));
     setSessionCookie(response, session);
+    if ('justCreated' in user && user.justCreated && stateRow.next_path.startsWith('/ats-checker?scan=')) await countReport('signup');
     return response;
   } catch {
     console.error('[google-oauth] callback failed', { stage });

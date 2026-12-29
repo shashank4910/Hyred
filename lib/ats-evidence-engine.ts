@@ -1,4 +1,5 @@
 import { finishReview } from './ats-review';
+import { alignReview } from './ats-priorities';
 /**
  * Evidence-grounded ATS orchestrator.
  * Layer A (facts) + Layer B (semantic LLM) → Layer C (gate) → AtsReport.
@@ -337,7 +338,8 @@ export function assembleEvidenceReport(
     ...premium,
   ];
 
-  return finishReview(categories,legacy,resumeText,opts.pageWords,opts.semantic);
+  const report = finishReview(categories,legacy,resumeText,opts.pageWords,opts.semantic);
+  return alignReview(report, legacy, resumeText);
 }
 
 /**

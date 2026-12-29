@@ -6,6 +6,8 @@ export interface ScanDraft {
   job: string;
   filename: string;
   checked: boolean;
+  selection?: {label:string;quote:string;focus?:string};
+  comparison?: {before:string;after:string};
   pdf?: string;
   docx?: string;
 }
@@ -43,7 +45,14 @@ export function takeScan(storage: Storage, token: string, now = Date.now()): Sca
     ? data.pdf : undefined;
   const docx = typeof data.docx === 'string' && /^data:application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document;base64,[A-Za-z0-9+/=]+$/.test(data.docx)
     ? data.docx : undefined;
-  return {resume, job, filename, checked, ...(pdf ? {pdf} : docx ? {docx} : {})};
+  const pick=data.selection, compare=data.comparison;
+  const valid=(s:unknown):s is string=>typeof s==='string'&&s.length>0&&s.length<600;
+  const selection=valid(pick?.label)&&valid(pick.quote)
+    ? {quote:pick.quote,label:pick.label,...(valid(pick.focus)?{focus:pick.focus}:{})}:undefined;
+  const comparison=valid(compare?.before)&&valid(compare.after)
+    ? {before:compare.before,after:compare.after}:undefined;
+  return {resume, job, filename, checked, ...(pdf ? {pdf} : docx ? {docx} : {}),
+    ...(selection?{selection}:{}),...(comparison?{comparison}:{})};
 }
 
 export function discardScan(storage: Storage) {

@@ -38,9 +38,9 @@ export default function AtsScoreCheckerLandingPage() {
         </nav>
         <button className={styles.signIn} type="submit" form="ats-sign-in">Sign in <ArrowUpRight size={17} aria-hidden /></button>
       </header>
-      <main className="px-4 pb-16 pt-10 sm:pt-16">
-        <div className="mx-auto max-w-4xl">
-          <div className="mx-auto mb-8 max-w-2xl text-center">
+      <main className="group px-4 pb-16 pt-10 sm:pt-16 has-[[data-report]]:pt-5">
+        <div className="mx-auto max-w-4xl group-has-[[data-report]]:max-w-[1240px]">
+          <div className="mx-auto mb-8 max-w-2xl text-center group-has-[[data-report]]:hidden">
             <h1 className="text-4xl font-medium tracking-[-0.05em] sm:text-5xl">ATS resume score checker</h1>
             <p className="mt-4 text-base leading-relaxed text-[#485956] sm:text-lg">
               Upload your resume or paste the text to check how an applicant tracking system (ATS)
@@ -50,7 +50,7 @@ export default function AtsScoreCheckerLandingPage() {
           <section id="tool" aria-label="Check your resume">
             <AtsCheckerWidget />
           </section>
-          <section className="mx-auto mt-12 max-w-2xl">
+          <section className="mx-auto mt-12 max-w-2xl group-has-[[data-report]]:hidden">
             <h2 className="text-2xl font-bold tracking-tight">How to use your score</h2>
             <p className="my-4 leading-relaxed text-[#485956]">
               Hyred’s score is a guide. Each employer may screen applications differently.

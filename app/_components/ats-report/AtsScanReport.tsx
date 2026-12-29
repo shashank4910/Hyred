@@ -179,6 +179,7 @@ function Evidence({ check, select, selection }: { check: AtsReportCheck; select:
 }
 
 export function AtsScanReport({
+  initialSelection,comparison,
   originalFile,
   result,
   filename,
@@ -202,8 +203,10 @@ export function AtsScanReport({
   onReset: () => void;
   report?: AtsReport | null;
   guest?: boolean;
+  initialSelection?:Passage;
+  comparison?:{before:string;after:string};
 }) {
-  const [selection, choose] = useState<Passage | null>(null);
+  const [selection, choose] = useState<Passage | null>(initialSelection??null);
   const [wide, setWide] = useState(false);
   const select = (value: Passage) => {
     choose(value);
@@ -236,6 +239,12 @@ export function AtsScanReport({
   return (
     <div className="min-w-0 space-y-5 break-words text-slate-900 [overflow-wrap:anywhere]">
       <ReportNavigation stops={stops} />
+      {comparison&&<section className={card}>
+        <h3 className="font-semibold">Your rewrite preview</h3>
+        <p className="my-2 text-sm text-slate-600">Original · {comparison.before}</p>
+        <p className="text-teal-900">Suggestion · {comparison.after}</p>
+        <button type="button" className={button+' mt-3'} onClick={()=>select({label:'Original bullet',quote:comparison.before})}>Show original</button>
+      </section>}
       <section id="ats-report-score" tabIndex={-1} className={`${card} ${motion.reveal} scroll-mt-24 flex flex-wrap items-start gap-5 focus:outline-none`}>
         <AtsScoreRing score={result.overallScore} size={102} />
         <div className="min-w-0 flex-1 basis-60">

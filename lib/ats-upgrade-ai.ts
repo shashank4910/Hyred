@@ -6,7 +6,8 @@
 import { preserveMeasuredClaims } from './ats-claims';
 import { chat } from './gemini';
 import { sanitizeJobDescriptionForAI } from './jd-fetcher';
-import { checkAtsCompatibility, type AtsCheckResult } from './ats-checker';
+import type { AtsCheckResult } from './ats-checker';
+import { scoreDraft } from './ats-priorities';
 import { planAtsUpgrade, type AtsUpgradeIntensity } from './ats-upgrade';
 
 export interface UpgradeAtsResumeArgs {
@@ -348,7 +349,7 @@ Preserve verified results, tools, employers and dates. Remove duplicate wording 
     upgraded = preserveMeasuredClaims(args.resumeText, firstDraft);
   }
 
-  const afterResult = checkAtsCompatibility(
+  const afterResult = scoreDraft(
     upgraded,
     undefined,
     args.jobDescription || undefined,

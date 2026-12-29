@@ -247,15 +247,19 @@ const labels: Record<string, string> = {
 const metric = /\d/;
 const outcome =
   /(?:\d+(?:\.\d+)?\s*(?:%|×|x\b)|(?:from\s+)?\d+[\w ]{0,18}\s+to\s+\d+|(?:saved|reduced by|increased by|cut by|generated)\s*[$£€₹]?\d|[$£€₹]\s*[\d,]+)/i;
-function impactPrompt(line: string) {
-  const question = /licen[cs]/i.test(line)
+export function impactPrompt(line: string) {
+  const question = /query|queries|database tuning/i.test(line)
+    ? 'How long did the query take before and after tuning?'
+    : /report|documentation/i.test(line)
+    ? 'Who used this report and what did they decide?'
+    : /performance|latency|throughput/i.test(line)
+    ? 'What changed in response time, error rate or supported load?'
+    : /licen[cs]/i.test(line)
     ? 'How much did licensing costs change?'
     : /splunk|manual/i.test(line)
       ? 'How much manual work or query time did this save?'
       : /regression|testing/i.test(line)
         ? 'Which defect or release risk did the tests uncover?'
-      : /report|documentation/i.test(line)
-        ? 'Who used the report and what decision did it inform?'
       : /release review/i.test(line)
         ? 'What did the review change about the release?'
       : /escalation/i.test(line)

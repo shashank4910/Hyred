@@ -183,7 +183,7 @@ function SourcePages({file, selection, clear}: {file: SourceFile} & Annotation) 
     <MarkerBar selection={selection} clear={clear} count={(file.kind==='pdf'?marks:wordMatches)?.length??null}
       index={index} move={n=>{setIndex(n); if(marks?.[n])setCurrent(marks[n].page);}}/>
     {status==='loading'&&<div role="status" className="p-3 text-center text-sm">Opening your document…</div>}
-    {file.kind==='pdf' ? <div ref={scroller} className="max-h-[62vh] overflow-auto bg-slate-100 p-2 sm:p-4">
+    {file.kind==='pdf' ? <div data-scroll="" ref={scroller} className="max-h-[62vh] overflow-auto bg-slate-100 p-2 sm:p-4">
       <div className="relative overflow-hidden bg-white shadow-md" style={{width:zoom+'%',display:hasPage?'block':'none'}}>
         <canvas ref={canvas} role="img" aria-label={'Uploaded PDF page '+renderedPage} className="block h-auto w-full"/>
         {mark && mark.page===renderedPage && mark.boxes.map((box,i)=>

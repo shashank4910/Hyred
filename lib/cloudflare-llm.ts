@@ -236,6 +236,7 @@ async function checkRate(bucket: string, limit: number) {
 export async function cloudflareChat(system: string, user: string, temperature: number, json: boolean,
   operation: string, maxTokens = 4096, timeoutMs = 12000, profileId?: string): Promise<string> {
   await checkRate('global', 600);
+  if(operation==='guest_rewrite')await checkRate('guest_rewrite',30);
   if (profileId) await checkRate('user:' + profileId, 120);
   const deadline = Date.now() + timeoutMs * 4.5;
   const excluded: string[] = [];
@@ -267,6 +268,8 @@ export async function cloudflareChat(system: string, user: string, temperature: 
       if (row.provider === 'agnes' && Date.now() - start > 4000) break;
     }
   }
+  // An anonymous scan must not be able to spend paid credits.
+  if(operation==='guest_rewrite')throw new Error('Preview unavailable');
   // OpenRouter is the final paid option. The price ceiling is in USD per million tokens.
   // A free-model rate limit should not prevent a paid-model request on the same key.
   const paidRow = await acquire('openrouter', [], Date.now(), true);

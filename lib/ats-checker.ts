@@ -11,6 +11,7 @@
 /*  Public types                                                       */
 /* ------------------------------------------------------------------ */
 
+import { normalizeResumeText } from './ats-resume-parse';
 export interface AtsCheckResult {
   overallScore: number;
   breakdown: {
@@ -1497,7 +1498,7 @@ export function checkAtsCompatibility(
   filename?: string,
   jobDescription?: string,
 ): AtsCheckResult {
-  const normalized = resumeText.trim().replace(/\r\n/g, '\n');
+  const normalized = normalizeResumeText(resumeText).trim();
 
   // Reflow flattened text (lost line structure) so layout detectors get a fair
   // shot, then judge how trustworthy the resulting structure is.

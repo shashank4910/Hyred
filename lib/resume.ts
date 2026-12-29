@@ -71,9 +71,10 @@ async function parsePdfBuffer(buffer: Buffer, pageWords?: number[]): Promise<str
         let content = '';
         for (const item of (await page.getTextContent()).items) {
           if (lastY !== undefined && item.transform[5] !== lastY) content += '\n';
-          content += item.str;
+          content += item.str.replace(/\uf0b7/g,'•');
           lastY = item.transform[5];
         }
+        content=content.replace(/^[ \t]*[•●][ \t]*$/gm,'');
         counts[page.pageNumber - 1] = content.match(/\S+/g)?.length ?? 0;
         return content;
       },

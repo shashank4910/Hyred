@@ -13,7 +13,8 @@ import {
   ClipboardPaste,
 } from 'lucide-react';
 import type { AtsCheckResult } from '@/lib/ats-checker';
-import { MatchLink } from '@/app/_components/MatchLink';
+import { trackReport } from '@/lib/report-events';
+import type { ScanDraft } from '@/lib/ats-signin';
 import type { AtsReport } from '@/lib/ats-report';
 import { ATS_SAMPLE_JD, ATS_SAMPLE_RESUME } from '@/lib/ats-checker-samples';
 import { isResumeFilename, RESUME_FILE_ACCEPT } from '@/lib/resume-upload';
@@ -35,6 +36,8 @@ export function AtsCheckerWidget() {
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const signingIn = useRef(false);
+  const carry=useRef<Pick<ScanDraft,'selection'|'comparison'>>({});
+  const [preview,setPreview]=useState<{token:string;line:string}>();
   const [original, setOriginal] = useState<SourceFile|null>(null);
   const [review, setReview] = useState<{stats:AtsCheckResult['stats'];text:string;duration:number}|null>(null);
   useEffect(()=>{
@@ -126,6 +129,7 @@ export function AtsCheckerWidget() {
         await new Promise(resolve=>setTimeout(resolve,duration));
       }
       setResumeText(text);
+      setPreview(data.preview);
       setServerReport(data.report ?? null);
       setResult(data);
       return text as string;
@@ -138,6 +142,8 @@ export function AtsCheckerWidget() {
   };
 
   const reset = () => {
+    carry.current={};
+    setPreview(undefined);
     try { discardScan(sessionStorage); } catch { /* Private storage unavailable. */ }
     setResult(null);
     setServerReport(null);
@@ -172,8 +178,10 @@ export function AtsCheckerWidget() {
         finally { URL.revokeObjectURL(url); }
       }
       const next = storeScan(sessionStorage, {
+        ...carry.current,
         resume, job: jdText, filename: file?.name ?? '', checked: !!result || !!file, pdf, docx,
       });
+      if(result)trackReport('signup_click');
       location.assign('/login?next=' + encodeURIComponent(next));
     } catch {
       window.alert('Your browser could not keep this resume during sign-in. Your text is still here. Allow storage in this tab and try again.');
@@ -192,10 +200,9 @@ export function AtsCheckerWidget() {
 
   if (result && resumeText) {
     return (
-      <div className="rounded-xl border border-outline-variant bg-white p-4 sm:p-6">
+      <div data-report="">
         {signInForm}
-        <MatchLink resume={resumeText} job={jdText} />
-        <AtsPublicReport
+        <AtsPublicReport preview={preview} job={jdText} carry={carry}
           originalFile={original}
           filename={inputMode==='file'?resumeFile?.name:undefined}
           result={result}

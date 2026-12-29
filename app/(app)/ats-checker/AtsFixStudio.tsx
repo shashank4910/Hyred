@@ -13,7 +13,9 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
-import { checkAtsCompatibility, type AtsCheckResult } from '@/lib/ats-checker';
+import type { AtsCheckResult } from '@/lib/ats-checker';
+import { scoreDraft } from '@/lib/ats-priorities';
+import { trackReport } from '@/lib/report-events';
 import { planAtsUpgrade, type AtsUpgradePlan } from '@/lib/ats-upgrade';
 import { AtsResumeTwinPreview } from '@/app/_components/ats-report/AtsResumeTwinPreview';
 import { OriginalDocument, type SourceFile } from '@/app/_components/ats-report/ResumeSource';
@@ -416,8 +418,9 @@ export function AtsFixStudio({
                   </label>
                   <div className="flex flex-wrap items-center gap-4 text-sm">
                     <button type="button" className="btn-primary" disabled={editing.trim().length<50} onClick={()=>{
-                      setResult(checkAtsCompatibility(editing,undefined,jobDescription));
+                      setResult(scoreDraft(editing,undefined,jobDescription));
                       setWorkingResume(editing);
+                      if(editing!==workingResume)trackReport('applied');
                       setDownloaded(false);
                       setSaveMessage(null);
                       setEditing(null);
