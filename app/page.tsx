@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowRight, ArrowUpRight, Check, FileText, Plus, ScanLine } from 'lucide-react';
 import { getCurrentProfile } from '@/lib/current-user';
+import { LogoMarquee } from './_components/LogoMarquee';
+import { ScanActivityBar } from './_components/ScanActivityBar';
 import styles from './home.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -103,6 +105,7 @@ export default async function Home() {
               <Link className={styles.inline} href={match}>Match a job description <ArrowUpRight aria-hidden size={17} /></Link>
             </div>
             <small><FileText size={16} aria-hidden /> Upload a PDF or Word file, or paste text</small>
+            <ScanActivityBar />
           </div>
           <ResumePreview />
         </section>
@@ -124,6 +127,9 @@ export default async function Home() {
           <h2>What does your resume say?</h2>
           <Link className={styles.primary} href={checker}>Check my resume <ArrowRight aria-hidden size={20} /></Link>
         </section>
+        <div className={styles.companies}>
+          <LogoMarquee />
+        </div>
       </main>
       <footer className={styles.footer}>
         <Link href="/" className={styles.brand}><span aria-hidden>H</span>Hyred</Link>

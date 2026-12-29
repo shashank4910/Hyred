@@ -102,7 +102,7 @@ export function AtsCheckerWidget() {
         const formData = new FormData();
         formData.append('resume', resumeFile);
         if (jdText.trim()) formData.append('job_description', jdText.trim());
-        res = await fetch('/api/ats-checker', { method: 'POST', body: formData });
+        res = await fetch(showReview ? '/api/ats-checker' : '/api/ats-checker?purpose=import', { method: 'POST', body: formData });
       } else {
         res = await fetch('/api/ats-checker', {
           method: 'POST',

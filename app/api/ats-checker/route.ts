@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseResume } from '@/lib/resume';
 import { getCurrentProfile } from '@/lib/current-user';
 import { runEvidenceGroundedAts } from '@/lib/ats-evidence-engine';
+import { cloudStorage } from '@/lib/cloudflare';
+import { trackScan } from '@/lib/ats-activity';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -20,17 +22,15 @@ export const maxDuration = 60;
  */
 export async function POST(req: NextRequest) {
   const contentType = req.headers.get('content-type') ?? '';
-  const pageWords: number[] = [];
-  let resumeText: string;
-  let filename: string | undefined;
+  let input: File | string;
   let jobDescription: string | undefined;
   let engineOverride: 'structural' | 'hybrid' | undefined;
 
   try {
     if (contentType.includes('multipart/form-data')) {
       const form = await req.formData();
-      const file = form.get('resume') as File | null;
-      if (!file || file.size === 0) {
+      const file = form.get('resume');
+      if (!file || typeof file === 'string' || file.size === 0) {
         return NextResponse.json({ error: 'No file provided.' }, { status: 400 });
       }
       if (file.size > 10 * 1024 * 1024) {
@@ -39,9 +39,7 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         );
       }
-      filename = file.name;
-      const buffer = Buffer.from(await file.arrayBuffer());
-      resumeText = await parseResume({ buffer, filename, mimeType: file.type, pageWords });
+      input = file;
       jobDescription = (form.get('job_description') as string | undefined) || undefined;
       const eng = form.get('engine');
       if (eng === 'structural' || eng === 'hybrid') engineOverride = eng;
@@ -57,7 +55,7 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         );
       }
-      resumeText = body.resume_text;
+      input = body.resume_text;
       jobDescription = body.job_description;
       if (body.engine === 'structural' || body.engine === 'hybrid') {
         engineOverride = body.engine;
@@ -66,16 +64,6 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return NextResponse.json(
       { error: `Could not read resume: ${(e as Error).message}` },
-      { status: 400 },
-    );
-  }
-
-  if (resumeText.trim().length < 50) {
-    return NextResponse.json(
-      {
-        error:
-          'Parsed resume content is too short to analyze. The file may be scanned/image-based.',
-      },
       { status: 400 },
     );
   }
@@ -98,11 +86,38 @@ export async function POST(req: NextRequest) {
     mode = 'hybrid';
   }
 
+  // File imports for editing and sign-in only need text, not a displayed report.
+  const importing = req.nextUrl.searchParams.get('purpose') === 'import';
+  return trackScan(importing ? undefined : cloudStorage()?.DB, () =>
+    analyze(input, jobDescription, mode, profile?.id));
+}
+
+async function analyze(input: File | string, jobDescription: string | undefined,
+  mode: 'structural' | 'hybrid', profileId?: string) {
+  const pageWords: number[] = [];
+  const filename = typeof input === 'string' ? undefined : input.name;
+  let resumeText: string;
+  try {
+    resumeText = typeof input === 'string' ? input : await parseResume({
+      buffer: Buffer.from(await input.arrayBuffer()), filename: input.name, mimeType: input.type, pageWords,
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { error: `Could not read resume: ${(e as Error).message}` },
+      { status: 400 },
+    );
+  }
+  if (resumeText.trim().length < 50) {
+    return NextResponse.json(
+      { error: 'Parsed resume content is too short to analyze. The file may be scanned/image-based.' },
+      { status: 400 },
+    );
+  }
   const evidence = await runEvidenceGroundedAts(resumeText, {
     filename,
     jobDescription,
     pageWords,
-    profileId: profile?.id,
+    profileId,
     mode,
   });
 
