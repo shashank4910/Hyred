@@ -287,12 +287,28 @@ export function AtsPublicReport({
           })}
           {!incomplete && (
             <div className={s.invite}>
-              <h3>{rewrite ? 'Keep your rewrite and review the rest' : 'Get feedback on this resume'}</h3>
+              <h3>
+                {rewrite
+                  ? 'Continue with this rewrite'
+                  : issues.length
+                    ? 'Keep working from this finding'
+                    : 'Compare this resume with a job'}
+              </h3>
               <p>
-                Sign in or create an account to continue with your resume and selected finding. Full AI edits
-                use credits. You’ll see the cost before you start.
+                Create a free account or sign in to return to this report and continue with your resume.
               </p>
+              <ul className={s.benefits}>
+                <li><Check size={16} aria-hidden="true" /> Return to this scan</li>
+                <li>
+                  <Check size={16} aria-hidden="true" />
+                  {rewrite ? 'Continue with this rewrite preview' : 'Review findings on your original document'}
+                </li>
+                <li><Check size={16} aria-hidden="true" /> Compare your resume with a job description</li>
+              </ul>
               {primary}
+              <small className={s.costNote}>
+                Creating an account is free. Any paid AI edit shows its credit cost before you start.
+              </small>
             </div>
           )}
           {result.jdMatch && (
