@@ -115,7 +115,7 @@ test('a genuine change does not require a bullet and a lost heading cannot tripl
 });
 
 test('keep demonstrated results and dangling line wraps out of rewrite suggestions',()=>{
-  const evidence=workEvidence(['Experience','- Built a converter with 95% accuracy.',
+  const evidence=workEvidence(['Experience','- Built a converter with 95% accuracy.', 'Automated 14-Step Job Pipeline',
     '- Eliminated manual effort and reduced conversion time from days to hours.',
     '- Built an automated pipeline replacing fourteen steps -',
     '- Reviewed incident reports for the engineering team.'].join('\n'));
