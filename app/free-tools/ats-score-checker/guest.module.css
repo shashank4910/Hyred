@@ -260,6 +260,31 @@
 .invite p {
   margin: 6px 0 14px;
 }
+.benefits {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  color: var(--action);
+  font-size: 14px;
+}
+.benefits li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.benefits svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.costNote {
+  display: block;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
 .checks {
   padding: 16px 0;
 }
@@ -355,10 +380,16 @@
     justify-content: center;
     min-height: 96px;
   }
+  .intro {
+    display: contents;
+  }
+  .title {
+    grid-column: 2;
+  }
   .intro .explanation {
+    grid-column: 1 / -1;
     font-size: 14px;
-    margin-left: -108px;
-    margin-top: 12px;
+    margin: 0;
   }
   .summary > div:first-child {
     align-self: start;

@@ -33,9 +33,9 @@ function friendlyAuthError(e: unknown): string {
     : msg;
 }
 
-export function LoginForm({ next }: { next?: string }) {
+export function LoginForm({ next, startWithSignUp = false }: { next?: string; startWithSignUp?: boolean }) {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>('signin');
+  const [mode, setMode] = useState<Mode>(startWithSignUp ? 'signup' : 'signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
