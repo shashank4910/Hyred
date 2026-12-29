@@ -66,45 +66,27 @@ function ReportNavigation({ stops }: { stops: ReportStop[] }) {
   </nav>;
 }
 
-const criteria = {
-  sectionStructure: 'Section structure',
-  contactInfo: 'Contact fields',
-  bulletQuality: 'Bullet structure',
-  quantifiableAchievements: 'Measurable results',
-  skillsOptimization: 'Skills coverage',
-  lengthReadability: 'Length and readability',
-  formatCleanliness: 'Text layout',
-  dateConsistency: 'Date format',
-};
+import { scoreGroups } from '@/lib/ats-priorities';
 const button =
   'rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50';
 const card = 'rounded-xl border border-outline-variant bg-white p-4 sm:p-5';
 
 function ScoreDetails({ result }: { result: AtsCheckResult }) {
-  const rows = Object.entries(result.breakdown).map(([name, c]) => {
-    const weight =
-      result.parseQuality === 'degraded' &&
-      ['sectionStructure', 'bulletQuality', 'formatCleanliness'].includes(name)
-        ? c.weight / 2
-        : c.weight;
-    return { name: criteria[name as keyof typeof criteria], weight, score: c.score };
-  });
-  const total = rows.reduce((s, r) => s + r.weight, 0);
+  const rows=scoreGroups(result);
   return (
     <details className="mt-3 text-sm">
       <summary className="cursor-pointer font-semibold text-teal-800">
         How your score is calculated
       </summary>
       <p className="my-3 leading-6">
-        Hyred estimates resume structure from the extracted text. Each rating out of 100 is multiplied by
-        its weight, then the sum is divided by {total} and rounded. AI suggestions and job comparisons
+        Hyred adds the points below and rounds once. Unassessed checks are excluded and their weights are redistributed. AI suggestions and job comparisons
         are separate. Employers use different screening rules.
       </p>
       <table className="w-full text-left tabular-nums">
         <thead>
           <tr>
             <th>Criterion</th>
-            <th>Weight</th>
+
             <th>Points</th>
           </tr>
         </thead>
@@ -112,9 +94,9 @@ function ScoreDetails({ result }: { result: AtsCheckResult }) {
           {rows.map((r) => (
             <tr key={r.name} className="border-t border-slate-100">
               <td className="py-1">{r.name}</td>
-              <td>{r.weight}</td>
+
               <td>
-                {((r.score * r.weight) / total).toFixed(1)} / {+((100 * r.weight) / total).toFixed(1)}
+                {r.available ? r.earned + ' / ' + r.available : 'Not assessed'}
               </td>
             </tr>
           ))}
@@ -246,7 +228,7 @@ export function AtsScanReport({
         <button type="button" className={button+' mt-3'} onClick={()=>select({label:'Original bullet',quote:comparison.before})}>Show original</button>
       </section>}
       <section id="ats-report-score" tabIndex={-1} className={`${card} ${motion.reveal} scroll-mt-24 flex flex-wrap items-start gap-5 focus:outline-none`}>
-        <AtsScoreRing score={result.overallScore} size={102} />
+        {!incomplete && <AtsScoreRing score={result.overallScore} size={102} />}
         <div className="min-w-0 flex-1 basis-60">
           <p className="text-xs font-medium text-on-surface-variant">
             Hyred resume score ·{' '}
@@ -260,7 +242,7 @@ export function AtsScanReport({
             {guest
               ? 'Your resume report'
               : incomplete
-                ? 'Check for missing pages'
+                ? 'Check the document first'
                 : issues.length
                   ? issues.length +
                     ' ' +
@@ -283,13 +265,13 @@ export function AtsScanReport({
           )}
           {incomplete && (
             <p role="alert" className="mt-2 text-sm font-semibold text-amber-900">
-              Some content may be missing. The score only covers the text we could read.
+              We paused scoring until we can read the document reliably.
             </p>
           )}
           {!guest && !incomplete && !report.semantic && (
             <p className="mt-2 text-sm">AI feedback was unavailable for this scan.</p>
           )}
-          <ScoreDetails result={result} />
+          {!incomplete && <ScoreDetails result={result} />}
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={button} onClick={onCopy}>
@@ -373,9 +355,9 @@ export function AtsScanReport({
               ))}
             </section>
           )}
-          {pages.includes(0) ? (
+          {incomplete ? (
             <section className={card}>
-              <h3 className="font-bold">Check the missing pages first</h3>
+              <h3 className="font-bold">Check the document first</h3>
               <p className="my-2 text-sm">AI review and editing are paused to avoid leaving out experience.
                 Export a searchable PDF or remove blank pages, then check again.</p>
               <button type="button" className={button} onClick={onReset}>Choose another file</button>

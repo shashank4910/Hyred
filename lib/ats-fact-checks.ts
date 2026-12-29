@@ -7,11 +7,9 @@ import type { AtsCheckResult, FileHints } from './ats-checker';
 import type { AtsReportCheck, AtsReportFoundItem } from './ats-report';
 import type { ParsedResume } from './ats-resume-parse';
 
-function statusSummary(
-  status: AtsReportCheck['status'],
-  issueCount = 0,
-): string {
+function statusSummary(status: AtsReportCheck['status'], issueCount = 0): string {
   if (status === 'locked') return 'Locked';
+  if (status === 'info') return 'Not assessed';
   if (status === 'pass') return 'No issues';
   if (issueCount <= 0) return status === 'warn' ? '1 issue' : 'Needs work';
   return `${issueCount} issue${issueCount === 1 ? '' : 's'}`;
@@ -23,32 +21,25 @@ function contactItems(parsed: ParsedResume): AtsReportFoundItem[] {
     { label: 'Email address', value: c.email, ok: Boolean(c.email) },
     { label: 'Phone number', value: c.phone, ok: Boolean(c.phone) },
     { label: 'LinkedIn profile', value: c.linkedin, ok: Boolean(c.linkedin) },
-    { label: 'Location', value: c.location, ok: Boolean(c.location) },
   ];
+  if (c.location) items.push({ label: 'Location', value: c.location, ok: true });
   if (c.github) items.push({ label: 'GitHub profile', value: c.github, ok: true });
   return items;
 }
 
 function sectionItems(parsed: ParsedResume): AtsReportFoundItem[] {
   return parsed.sections
-    .filter((s) => s.required || s.found || s.label === 'Summary')
+    .filter((s) => s.required || s.found)
     .map((s) => ({ label: s.label, ok: s.found }));
 }
 
 /**
  * Build Layer A checks from parse + legacy AtsCheckResult (for parseQuality / fileHints / length).
  */
-export function buildFactChecks(
-  parsed: ParsedResume,
-  result: AtsCheckResult,
-): AtsReportCheck[] {
+export function buildFactChecks(parsed: ParsedResume, result: AtsCheckResult): AtsReportCheck[] {
   const checks: AtsReportCheck[] = [];
   const parseStatus: AtsReportCheck['status'] =
-    result.parseQuality === 'good'
-      ? 'pass'
-      : result.parseQuality === 'degraded'
-        ? 'warn'
-        : 'fail';
+    result.parseQuality === 'good' ? 'pass' : result.parseQuality === 'degraded' ? 'warn' : 'fail';
 
   checks.push({
     id: 'fact-parse',
@@ -56,7 +47,9 @@ export function buildFactChecks(
     label: 'Text extraction',
     status: parseStatus,
     summary: statusSummary(parseStatus),
-    detail: result.parseWarning ?? `Extracted ${parsed.wordCount} words. Compare reading order with the original, especially across columns.`,
+    detail:
+      result.parseWarning ??
+      `Extracted ${parsed.wordCount} words. Compare reading order with the original, especially across columns.`,
     emptyHint: null,
   });
 
@@ -86,38 +79,25 @@ export function buildFactChecks(
     score: contactScore,
     status: contactStatus,
     summary: statusSummary(contactStatus, contactIssueCount),
-    education: missingRequired.length
-      ? 'Recruiters spend seconds looking for a way to reach you. Missing phone or email is the fastest way to lose an interested reader.'
+    education: 'Keep your email and phone together near your name. A LinkedIn profile is optional.',
+    detail: missingRequired.length
+      ? `We couldn’t read your ${missingRequired.map((m) => m.label.toLowerCase()).join(' or ')}. Check the original file and its reading order.`
       : missingLinkedIn
-        ? 'Phone and email look fine — add LinkedIn so recruiters can verify you quickly.'
-        : 'Recruiters spend seconds looking for a way to reach you. Keep phone, email, and LinkedIn easy to find.',
-    detail:
-      contactStatus === 'pass'
-        ? 'Your contact details are complete and easy to find.'
-        : missingRequired.length
-          ? `Missing: ${missingRequired.map((m) => m.label).join(', ')}.`
-          : 'LinkedIn URL missing — add linkedin.com/in/… so recruiters can verify you.',
-    passText: 'Your contact details are complete and easy to find.',
+        ? 'Email and phone found. We couldn’t identify a LinkedIn profile URL.'
+        : 'Email, phone and LinkedIn profile found.',
+    passText: 'Email and phone found. Check that both are current.',
     foundItems: contactFound,
   });
 
   // Essential sections
   const secs = sectionItems(parsed);
-  const missingRequiredSecs = secs.filter(
-    (s) =>
-      !s.ok &&
-      parsed.sections.find((p) => p.label === s.label)?.required,
-  );
-  const missingSummary = secs.some((s) => s.label === 'Summary' && !s.ok);
-  let secStatus: AtsReportCheck['status'] = 'pass';
-  let secScore = 100;
-  if (missingRequiredSecs.length > 0) {
-    secStatus = 'fail';
-    secScore = Math.max(25, 100 - missingRequiredSecs.length * 30);
-  } else if (missingSummary) {
-    secStatus = 'warn';
-    secScore = 70;
-  }
+  const missingRequiredSecs = secs.filter((s) => !s.ok);
+  const secStatus = missingRequiredSecs.length ? 'warn' : 'pass';
+  const secScore = Math.max(0, 100 - Math.round((missingRequiredSecs.length * 100) / 3));
+  const recognized = secs
+    .filter((s) => s.ok)
+    .map((s) => s.label)
+    .join(', ');
 
   checks.push({
     id: 'fact-sections',
@@ -126,25 +106,18 @@ export function buildFactChecks(
     label: 'Essential Sections',
     score: secScore,
     status: secStatus,
-    summary: statusSummary(
-      secStatus,
-      missingRequiredSecs.length + (missingSummary ? 1 : 0),
-    ),
-    education:
-      'ATS systems map your resume into standard sections. Missing or oddly named headings mean whole blocks of your experience get skipped.',
-    detail:
-      secStatus === 'pass'
-        ? `We found the standard sections: ${secs.filter((s) => s.ok).map((s) => s.label).join(', ')}.`
-        : missingRequiredSecs.length
-          ? `Missing required sections: ${missingRequiredSecs.map((s) => s.label).join(', ')}.`
-          : 'No Summary / Profile heading — add a short summary so ATS and recruiters see your pitch first.',
-    passText: `We found: ${secs.filter((s) => s.ok).map((s) => s.label).join(', ')}.`,
+    summary: statusSummary(secStatus, missingRequiredSecs.length),
+    education: 'Separate headings help readers find your roles, skills and education.',
+    detail: missingRequiredSecs.length
+      ? `We couldn’t identify ${missingRequiredSecs.map((s) => s.label).join(' or ')}. Check the heading and reading order before adding content.`
+      : `Found ${recognized}.`,
+    passText: `Found ${recognized}.`,
     foundItems: secs,
   });
 
   // Bullets vs prose
   const bulletStatus: AtsReportCheck['status'] =
-    parsed.bulletCount >= 4 ? 'pass' : parsed.bulletCount >= 1 ? 'warn' : 'fail';
+    parsed.bulletCount >= 4 ? 'pass' : parsed.proseDutyLines.length ? 'warn' : 'info';
   const proseQuotes = parsed.proseDutyLines.slice(0, 3).map((t) => ({ text: t }));
 
   checks.push({
@@ -153,33 +126,32 @@ export function buildFactChecks(
     criterionKey: 'bulletQuality',
     label: 'Bullet structure',
     status: bulletStatus,
-    summary: statusSummary(
-      bulletStatus,
-      bulletStatus === 'pass' ? 0 : Math.max(1, proseQuotes.length),
-    ),
+    summary: statusSummary(bulletStatus, bulletStatus === 'pass' ? 0 : Math.max(1, proseQuotes.length)),
     education:
-      'ATS and recruiters both scan bullets first. Plain paragraphs under Experience often get skipped or mis-parsed.',
+      'Short, separate contributions are easier to scan. Some PDF list markers are drawings and may disappear during text extraction.',
     detail:
       bulletStatus === 'pass'
-        ? `Found ${parsed.bulletCount} bullet lines — scannable for recruiters and ATS.`
-        : parsed.bulletCount === 0
-          ? 'No bullet markers found. Rewrite experience as "- " bullets ATS can read.'
-          : `Only ${parsed.bulletCount} bullet(s) found — expand experience into clear "- " bullets.`,
+        ? `Found ${parsed.bulletCount} list items.`
+        : bulletStatus === 'warn'
+          ? 'Check the examples below. If several contributions run together, give each its own line.'
+          : 'We couldn’t confirm the list structure. Compare the extracted text with the original file.',
     passText: `Found ${parsed.bulletCount} bullet lines.`,
     quotes: bulletStatus === 'pass' ? [] : proseQuotes,
   });
 
-  // Dates — MM/YYYY and Month YYYY both pass; only year-only tenure lines warn
+  // Report only employment dates. Education and project dates do not establish job tenure.
   let dateStatus: AtsReportCheck['status'] = 'info';
-  let dateDetail = 'Could not identify a dated role. Use month and year ranges for each position.';
+  let dateDetail =
+    'We couldn’t verify employment dates. If you list jobs, check that each date range appears next to its role.';
   const dateQuotes: Array<{ text: string }> = [];
   if (parsed.yearOnlyDateLines.length) {
     dateStatus = 'warn';
-    dateDetail = 'These ranges show years only. For job dates, add the months if known so the duration is clear.';
+    dateDetail =
+      'These ranges show years only. For job dates, add the months if known so the duration is clear.';
     dateQuotes.push(...parsed.yearOnlyDateLines.map((text) => ({ text })));
   } else if (parsed.hasMonthInDates) {
     dateStatus = 'pass';
-    dateDetail = 'Found month and year dates in the extracted text.';
+    dateDetail = 'Found month and year dates for work. Check the start and end of each role.';
   }
 
   checks.push({
@@ -189,8 +161,7 @@ export function buildFactChecks(
     label: 'Date format',
     status: dateStatus,
     summary: statusSummary(dateStatus, dateQuotes.length),
-    education:
-      'ATS systems calculate years of experience from dates. Month+year (11/2022 or Nov 2022) is enough — both forms are valid.',
+    education: 'Use a month and year for each job date, such as Nov 2022 or 11/2022.',
     detail: dateDetail,
     passText: dateDetail,
     quotes: dateQuotes,
@@ -201,9 +172,13 @@ export function buildFactChecks(
   const length = result.breakdown.lengthReadability;
   const needsLengthReview = wc > 1400 || length.score < 80;
   checks.push({
-    id: 'fact-length', weaknessId: 'lengthReadability', criterionKey: 'lengthReadability',
-    label: 'Length and focus', status: needsLengthReview ? 'warn' : 'pass',
-    summary: wc + ' words', emptyHint: null,
+    id: 'fact-length',
+    weaknessId: 'lengthReadability',
+    criterionKey: 'lengthReadability',
+    label: 'Length and focus',
+    status: needsLengthReview ? 'warn' : 'pass',
+    summary: wc + ' words',
+    emptyHint: null,
     detail: wc + ' words. ' + length.feedback,
   });
 
@@ -221,17 +196,14 @@ export function buildFactChecks(
       summary: statusSummary(fileStatus),
       education:
         'PDF and DOCX parse best. Exotic formats or scanned images often reach the ATS as empty files.',
-      detail:
-        hints.formatAdvice ??
-        `Detected .${hints.extension || 'unknown'} upload.`,
+      detail: hints.formatAdvice ?? `Detected .${hints.extension || 'unknown'} upload.`,
       passText: `You uploaded a .${hints.extension || 'pdf'} file — a format major ATS systems read reliably.`,
     });
   }
 
   // Format cleanliness from legacy score (columns / fancy chars) — keep as soft fact
   const fmtScore = result.breakdown.formatCleanliness.score;
-  const fmtStatus: AtsReportCheck['status'] =
-    fmtScore >= 75 ? 'pass' : fmtScore >= 50 ? 'warn' : 'fail';
+  const fmtStatus: AtsReportCheck['status'] = fmtScore >= 75 ? 'pass' : fmtScore >= 50 ? 'warn' : 'fail';
   checks.push({
     id: 'fact-format',
     weaknessId: 'formatCleanliness',

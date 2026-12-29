@@ -298,7 +298,7 @@ export async function upgradeAtsResume(
 ): Promise<UpgradeAtsResumeResult> {
   const plan = planAtsUpgrade(args.result);
   const weakFeedback = Object.entries(args.result.breakdown)
-    .filter(([, c]) => c.score < 75)
+    .filter(([, c]) => c.weight > 0 && c.score < 100)
     .map(([k, c]) => `- ${k}: ${c.score}/100 — ${c.feedback}`)
     .join('\n');
 
@@ -355,6 +355,7 @@ Preserve verified results, tools, employers and dates. Remove duplicate wording 
     args.jobDescription || undefined,
   );
 
+  if (afterResult.parseQuality==='unreadable') throw new Error('We could not reliably read the edited draft. Your original resume is unchanged.');
   return {
     upgradedResume: upgraded,
     intensity: plan.intensity,

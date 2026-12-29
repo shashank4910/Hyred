@@ -21,6 +21,7 @@ export type AtsReportCategoryId =
 export type AtsReportCheckStatus = 'pass' | 'fail' | 'warn' | 'locked' | 'info';
 
 export interface AtsReportQuote {
+  canRewrite?: boolean;
   tip?: string;
   text: string;
 }
@@ -84,6 +85,7 @@ export interface AtsReportCategory {
 }
 
 export interface AtsReport {
+  scoreWithheld?: boolean;
   overallScore: number;
   issueCount: number;
   pageWords?: number[];

@@ -123,7 +123,7 @@ async function analyze(input: File | string, jobDescription: string | undefined,
   });
 
   const candidate=guest && evidence.report.categories.flatMap(c=>c.checks)
-    .find(c=>c.id==='proof-impact' && c.status!=='pass')?.quotes?.[0]?.text;
+    .find(c=>c.id==='proof-impact' && c.status!=='pass')?.quotes?.find(q => q.canRewrite && q.text.length>=25 && q.text.length<=400 && !/@|https?:|(?:\d[\s-]?){7,}/i.test(q.text))?.text;
   const preview=candidate ? await issuePreview(candidate).catch(()=>undefined) : undefined;
   return NextResponse.json({
     preview,

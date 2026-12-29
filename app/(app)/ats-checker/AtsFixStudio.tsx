@@ -418,7 +418,13 @@ export function AtsFixStudio({
                   </label>
                   <div className="flex flex-wrap items-center gap-4 text-sm">
                     <button type="button" className="btn-primary" disabled={editing.trim().length<50} onClick={()=>{
-                      setResult(scoreDraft(editing,undefined,jobDescription));
+                      const checked=scoreDraft(editing,undefined,jobDescription);
+                      if (checked.parseQuality==='unreadable') {
+                        setError(checked.parseWarning ?? 'Check the draft before scoring it.');
+                        return;
+                      }
+                      setError(null);
+                      setResult(checked);
                       setWorkingResume(editing);
                       if(editing!==workingResume)trackReport('applied');
                       setDownloaded(false);
