@@ -137,3 +137,35 @@ test('do not tie script migration to a separate accuracy figure', () => {
   assert.throws(()=>preserveMeasuredClaims(body,body+'\n- Reduced costs by 80%.'),/No credit/);
   assert.throws(()=>preserveMeasuredClaims(body,body+'\n- Migrated 40 scripts at 95% accuracy.'),/No credit/);
 });
+
+import { scoreDraft, points } from '../../lib/ats-priorities';
+import { validateRewrite } from '../../lib/preview-rewrite';
+
+test('Word bullets survive, empty markers do not count, and all score deductions have evidence',()=>{
+  const resume = [
+    'Alex Example','alex@example.invalid 9876543210','Summary','Engineer with 2 years of hands-on experience.',
+    'Skills and technologies','\uf0b7 Database: SQL','\uf0b7','Work experience','Analyst 08/2019 - Current',
+    '● Reviewed SQL performance with the team.',
+    '\uf0b7 Prepared reports for the monthly committee.',
+    '\uf0b7 Managed capacity planning with the finance team.',
+    'Project','\uf0b7 Supports 1000 calls per iteration.','Education','Degree 2019'
+  ].join('\n');
+  const r=scoreDraft(resume);
+  assert.equal(r.stats.bulletCount,5);
+  assert.equal(r.breakdown.skillsOptimization.score,100);
+  assert.equal(r.breakdown.sectionStructure.score,100);
+  assert.equal(r.breakdown.dateConsistency.score,100);
+  assert.equal(r.breakdown.formatCleanliness.score,100);
+  assert.match(r.breakdown.quantifiableAchievements.feedback,/0 of 4/);
+  assert.ok(r.detectedIssues.some(t=>t.includes('08/2019')));
+  assert.equal(r.overallScore,Math.round(points(r).reduce((sum,p)=>sum+p.earned,0)));
+  for(const p of points(r))if(p.earned<p.available)assert.ok(r.detectedIssues.includes(p.feedback));
+  assert.ok(scoreDraft(resume.replace('Reviewed SQL performance with the team.','Reduced SQL runtime by 30%.')).overallScore>r.overallScore);
+});
+
+test('guest rewrite preview requires source grounding and preserves figures',()=>{
+  const source='Worked with the data team to prepare daily reports for 12 clients.';
+  assert.equal(validateRewrite(source,'Prepared daily reports for 12 clients with the data team.'),'Prepared daily reports for 12 clients with the data team.');
+  for(const output of [source,'Prepared daily reports for 120 clients.','Increased sales by 50%.','Prepared daily reports for 12 clients with AWS.','<script>test</script>'])
+    assert.equal(validateRewrite(source,output),null);
+});

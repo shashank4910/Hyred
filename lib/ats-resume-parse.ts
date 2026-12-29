@@ -104,6 +104,9 @@ function extractSections(lines: string[]): ParsedSection[] {
 /** Normalize PDF ligatures and line endings so substring grounding works. */
 export function normalizeResumeText(raw: string): string {
   return raw
+    // Word embeds Symbol bullets as U+F0B7 in many otherwise searchable PDFs.
+    .replace(/^[ \t]*[\uf0b7●•][ \t]*(?=\S)/gm, '• ')
+    .replace(/^[ \t]*[\uf0b7●•][ \t]*$/gm, '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     // Common Latin ligatures from PDF extractors

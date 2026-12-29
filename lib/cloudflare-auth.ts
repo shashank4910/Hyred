@@ -8,6 +8,7 @@ const PASSWORD_ITERATIONS = 100_000;
 const SESSION_DAYS = 30;
 
 export type AuthUser = {
+  justCreated?: boolean;
   id: string;
   email: string;
   full_name: string | null;
@@ -154,7 +155,7 @@ export async function upsertGoogleUser(
   await db.prepare(
     'INSERT INTO auth_users(id,email,google_sub,full_name,email_verified,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
   ).bind(id, normalizedEmail, googleSub, fullName, 1, now, now).run();
-  return { id, email: normalizedEmail, full_name: fullName, email_verified: true } satisfies AuthUser;
+  return { id, email: normalizedEmail, full_name: fullName, email_verified: true, justCreated: true } satisfies AuthUser;
 }
 
 export async function createSession(db: ResumeDatabase, userId: string): Promise<string> {

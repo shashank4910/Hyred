@@ -4,6 +4,7 @@ import { getCurrentProfile } from '@/lib/current-user';
 import { runEvidenceGroundedAts } from '@/lib/ats-evidence-engine';
 import { cloudStorage } from '@/lib/cloudflare';
 import { trackScan } from '@/lib/ats-activity';
+import { issuePreview } from '@/lib/report-usage';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -89,11 +90,11 @@ export async function POST(req: NextRequest) {
   // File imports for editing and sign-in only need text, not a displayed report.
   const importing = req.nextUrl.searchParams.get('purpose') === 'import';
   return trackScan(importing ? undefined : cloudStorage()?.DB, () =>
-    analyze(input, jobDescription, mode, profile?.id));
+    analyze(input, jobDescription, mode, profile?.id, !importing && mode==='structural'));
 }
 
 async function analyze(input: File | string, jobDescription: string | undefined,
-  mode: 'structural' | 'hybrid', profileId?: string) {
+  mode: 'structural' | 'hybrid', profileId?: string, guest=false) {
   const pageWords: number[] = [];
   const filename = typeof input === 'string' ? undefined : input.name;
   let resumeText: string;
@@ -121,7 +122,11 @@ async function analyze(input: File | string, jobDescription: string | undefined,
     mode,
   });
 
+  const candidate=guest && evidence.report.categories.flatMap(c=>c.checks)
+    .find(c=>c.id==='proof-impact' && c.status!=='pass')?.quotes?.[0]?.text;
+  const preview=candidate ? await issuePreview(candidate).catch(()=>undefined) : undefined;
   return NextResponse.json({
+    preview,
     ...evidence.result,
     engine: evidence.engine,
     report: evidence.report,

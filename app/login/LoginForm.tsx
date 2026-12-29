@@ -67,7 +67,7 @@ export function LoginForm({ next }: { next?: string }) {
       const response = await fetch(`/api/auth/${mode}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, fromReport:safeNext.startsWith('/ats-checker?scan=') }),
       });
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? 'Authentication failed.');

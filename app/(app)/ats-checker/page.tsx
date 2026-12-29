@@ -22,7 +22,8 @@ import type { AtsCheckResult } from '@/lib/ats-checker';
 import {copyReview} from '@/lib/ats-review';
 import type { AtsReport } from '@/lib/ats-report';
 import { blobUrlToDataUrl, writeAtsFixSession } from '@/lib/ats-fix-session';
-import { takeScan } from '@/lib/ats-signin';
+import { trackReport } from '@/lib/report-events';
+import { takeScan, type ScanDraft } from '@/lib/ats-signin';
 import { sourceFromUpload, type SourceFile } from '@/app/_components/ats-report/ResumeSource';
 import { AtsScanReport } from '@/app/_components/ats-report/AtsScanReport';
 import { MatchLink } from '@/app/_components/MatchLink';
@@ -196,6 +197,7 @@ export default function AtsCheckerPage() {
   const [completedMilestones, setCompletedMilestones] = useState<number[]>([]);
   const [milestonesDone, setMilestonesDone] = useState(false);
   const [resumeWordCount, setResumeWordCount] = useState(0);
+  const [guestReview,setGuestReview]=useState<Pick<ScanDraft,'selection'|'comparison'>>({});
   const [restored, setRestored] = useState(false);
 
   // Load history on mount
@@ -297,6 +299,8 @@ export default function AtsCheckerPage() {
     if (draft.pdf) setOriginalFile({url: draft.pdf, kind: 'pdf'});
     if (draft.docx) setOriginalFile({url: draft.docx, kind: 'docx'});
     setRestored(true);
+    setGuestReview({selection:draft.selection,comparison:draft.comparison});
+    if(draft.checked)trackReport('restored');
     if (draft.checked) {
       const url=draft.pdf||draft.docx;
       if(url && draft.filename && /^data:.*;base64,/.test(url)){
@@ -369,6 +373,7 @@ export default function AtsCheckerPage() {
 
   const handleReset = useCallback(() => {
     setRestored(false);
+    setGuestReview({});
     setView('input');
     setResult(null);
     setServerReport(null);
@@ -946,7 +951,7 @@ export default function AtsCheckerPage() {
             </details>
           )}
           {studioResume && <MatchLink resume={studioResume} job={jobDescriptionText} />}
-          <AtsScanReport
+          <AtsScanReport initialSelection={guestReview.selection} comparison={guestReview.comparison}
             originalFile={originalFile}
             result={result}
             report={serverReport}

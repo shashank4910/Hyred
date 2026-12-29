@@ -5,7 +5,8 @@ import {
   recordFeatureUsage,
   requireFeatureAccess,
 } from '@/lib/premium';
-import { checkAtsCompatibility, type AtsCheckResult } from '@/lib/ats-checker';
+import type { AtsCheckResult } from '@/lib/ats-checker';
+import { scoreDraft } from '@/lib/ats-priorities';
 import { planAtsUpgrade } from '@/lib/ats-upgrade';
 import { upgradeAtsResume } from '@/lib/ats-upgrade-ai';
 
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
 
   const result =
     body.result ??
-    checkAtsCompatibility(resumeText, undefined, body.job_description || undefined);
+    scoreDraft(resumeText, undefined, body.job_description || undefined);
   const plan = planAtsUpgrade(result);
 
   const access = await requireFeatureAccess({
