@@ -30,7 +30,10 @@ it('does not suggest invented metrics in resume bullets', async () => {
       ],
     }] }),
   });
-  expect(checks[0].suggestions).toEqual([{ found: source, suggestion: 'Built reports to improve team visibility.' }]);
+  // Neither the 30% change nor the stated purpose is present in the source.
+  expect(checks[0].suggestions).toEqual([]);
+  expect(checks[0].quotes?.[0].text).toBe(source);
+  expect(checks[0].quotes?.[0].tip).toMatch(/\?/);
 });
 
 const fixture = (name: string) =>
@@ -95,7 +98,15 @@ describe('ats-resume-parse', () => {
     expect(parsed.sections.find((s) => s.label === 'Education')?.found).toBe(false);
   });
 
-  it('LLM section map overrides fact-sections when headings are grounded', () => {
+  // The current reading check withholds content advice for sub-50-word snippets.
+  const readableRole = [
+    'Analyst, Jan 2022 - Present',
+    '- Maintained reporting services for internal teams and verified weekly reports against the original records.',
+    '- Reviewed release plans and documented issues for the customer support team before each production deployment.',
+    '- Prepared a monthly summary of unresolved issues for the project manager and the release team.',
+  ];
+
+  it('LLM section map adds grounded labels without changing the factual checks', () => {
     const text = [
       'Area of expertise',
       'Spring Boot, Angular',
@@ -105,6 +116,7 @@ describe('ats-resume-parse', () => {
       'Built APIs.',
       'TCS EXPERINECE',
       'UI work.',
+      ...readableRole,
     ].join('\n');
     const legacy = checkAtsCompatibility(text);
     const facts = buildFactChecks(parseResumeStructure(text), legacy);
@@ -130,12 +142,13 @@ describe('ats-resume-parse', () => {
     ];
     // Simulate grounded semantic-sections via gate path used by assemble
     const gated = gateAtsChecks([...facts, ...semantic], text);
-    const report = assembleEvidenceReport(gated, legacy, text, { isPremium: false });
+    const report = assembleEvidenceReport(gated, legacy, text, { isPremium: true });
     const sections = report.categories.find((c) => c.id === 'sections')?.checks ?? [];
     const essential = sections.find(
       (c) => c.id === 'semantic-sections' || c.id === 'fact-sections',
     );
-    expect(essential?.id).toBe('semantic-sections');
+    expect(essential?.id).toBe('fact-sections');
+    expect(essential?.foundItems?.find(f => f.label === 'Experience')?.value).toBe('Accenture Experience');
     expect(essential?.foundItems?.find((f) => f.label === 'Experience')?.ok).toBe(true);
     expect(essential?.foundItems?.find((f) => f.label === 'Skills')?.ok).toBe(true);
     expect(essential?.foundItems?.find((f) => f.label === 'Education')?.ok).toBe(false);
@@ -149,6 +162,7 @@ describe('ats-resume-parse', () => {
       'Senior analyst.',
       'Accenture Experience',
       'Built APIs.',
+      ...readableRole,
     ].join('\n');
     const legacy = checkAtsCompatibility(text);
     const facts = buildFactChecks(parseResumeStructure(text), legacy);
@@ -170,7 +184,7 @@ describe('ats-resume-parse', () => {
       },
     ];
     const gated = gateAtsChecks([...facts, ...semantic], text);
-    const report = assembleEvidenceReport(gated, legacy, text, { isPremium: false });
+    const report = assembleEvidenceReport(gated, legacy, text, { isPremium: true });
     const essential = report.categories
       .find((c) => c.id === 'sections')
       ?.checks.find((c) => c.id === 'semantic-sections' || c.id === 'fact-sections');
@@ -178,9 +192,8 @@ describe('ats-resume-parse', () => {
     expect(essential?.foundItems?.find((f) => f.label === 'Skills')?.ok).toBe(true);
     expect(essential?.foundItems?.find((f) => f.label === 'Summary')?.ok).toBe(true);
     expect(essential?.foundItems?.find((f) => f.label === 'Education')?.ok).toBe(false);
-    expect(essential?.detail).toMatch(/Could not identify these section headings — Education/);
-    expect(essential?.detail).toMatch(/Skills/);
-    expect(essential?.detail).not.toMatch(/Could not identify these section headings — Education, Skills/i);
+    expect(essential?.foundItems?.filter(f => !f.ok).map(f => f.label)).toEqual(['Education']);
+    expect(essential?.detail).toMatch(/Education/);
   });
 
   it('resumeContainsEvidence matches across whitespace', () => {
@@ -331,8 +344,9 @@ describe('evidence-grounded engine', () => {
     expect(out.engine).toBe('hybrid');
     const checks = out.report.categories.flatMap((c) => c.checks);
     expect(byId(checks, 'semantic-spelling')?.status).toBe('fail');
-    expect(byId(checks, 'semantic-skills')?.status).toBe('pass');
-    expect(byId(checks, 'semantic-impact')?.status).toBe('fail');
+    expect(byId(checks, 'proof-skills')?.status).toBe('pass');
+    expect(byId(checks, 'proof-impact')?.status).toBe('fail');
+    expect(byId(checks, 'proof-impact')?.quotes?.some(q => q.text.includes('writing test cases'))).toBe(true);
     expect(byId(checks, 'fact-dates')?.status).toBe('pass');
     // Optional LinkedIn and location fields do not invalidate usable contact details.
     expect(byId(checks, 'fact-contact')?.status).toBe('pass');
@@ -379,8 +393,10 @@ describe('evidence-grounded engine', () => {
       'JIRA, Selenium',
       'Experience',
       'Acme — Senior QA',
-      'Test Estimations , Requirement clarification.',
-      'Defect management at Rally.',
+      '- Test Estimations , Requirement clarification.',
+      '- Defect management at Rally.',
+      '- Checked release documentation for software updates across the team and reviewed the results with project managers.',
+      '- Prepared daily reports for each of the four regional testing offices and presented them to the management team.',
       'Education',
       'B.Tech 2018',
     ].join('\n');
@@ -413,7 +429,10 @@ describe('evidence-grounded engine', () => {
     const gated = gateAtsChecks([...facts, ...semantic], text);
     const report = assembleEvidenceReport(gated, legacy, text, { isPremium: true });
     const checks = report.categories.flatMap((c) => c.checks);
-    expect(byId(checks, 'semantic-impact')?.status).toBe('fail');
+    expect(byId(checks, 'proof-impact')?.status).toBe('fail');
+    for (const quote of semantic[0].quotes!) {
+      expect(checks.flatMap(c => c.quotes ?? []).filter(q => q.text === quote.text)).toHaveLength(1);
+    }
     expect(byId(checks, 'semantic-vague')).toBeUndefined();
   });
 
@@ -477,15 +496,20 @@ describe('evidence-grounded engine', () => {
     });
     const checks = report.categories.flatMap((c) => c.checks);
 
-    expect(byId(checks, 'semantic-repetition')?.status).toBe('fail');
-    expect(byId(checks, 'semantic-impact')?.status).toBe('fail');
+    expect(byId(checks, 'fact-bullets')?.repetitions).toEqual([
+      {word:'Involved', count:12, suggestions:[]},
+    ]);
+    expect(byId(checks, 'proof-impact')?.status).toBe('fail');
     expect(byId(checks, 'semantic-vague')).toBeUndefined();
     expect(byId(checks, 'semantic-verbs')).toBeUndefined();
 
     const skillEvidence = byId(checks, 'sen-skill-evidence');
     // Listing tools alone does not establish use at work.
-    expect(skillEvidence?.status).toBe('info');
-    expect(skillEvidence?.detail.toLowerCase()).toMatch(/jira|postman|sql/);
+    expect(skillEvidence).toBeUndefined();
+    expect(byId(checks, 'semantic-skills')).toBeUndefined();
+    expect(byId(gated, 'semantic-skills')?.foundItems?.map(f=>f.label.toLowerCase())).toEqual(
+      expect.arrayContaining(['jira','postman','sql']),
+    );
 
     const credibility = byId(checks, 'hr-credibility');
     expect(credibility?.status).not.toBe('pass');

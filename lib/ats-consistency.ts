@@ -3,6 +3,7 @@
  * Drops ungrounded evidence and forbids contradictory pass states.
  */
 
+import { semanticGate } from './ats-semantic-evidence';
 import type { AtsReportCheck, AtsReportCheckStatus } from './ats-report';
 import { resumeContainsEvidence } from './ats-resume-parse';
 
@@ -16,10 +17,6 @@ const ABSENCE_OK_IDS = new Set([
   'fact-parse',
   'fact-format',
   'fact-dates',
-  // Skills/JD/sections may fail on absence without a quote
-  'semantic-skills',
-  'semantic-jd',
-  'semantic-sections',
 ]);
 
 function issueCountFromFoundItems(check: AtsReportCheck): number {
@@ -43,7 +40,15 @@ export function gateAtsChecks(
 ): AtsReportCheck[] {
   const out: AtsReportCheck[] = [];
 
+  let ground: ReturnType<typeof semanticGate> | undefined;
   for (const raw of checks) {
+    if (raw.id.startsWith('semantic-')) {
+      if (out.some(c => c.id === raw.id)) continue;
+      ground ??= semanticGate(resumeText);
+      const verified = ground(raw);
+      if (verified) out.push(verified);
+      continue;
+    }
     const check: AtsReportCheck = { ...raw };
 
     // Ground quotes

@@ -244,7 +244,7 @@ const labels: Record<string, string> = {
   'fact-contact': 'Contact details',
   'fact-bullets': 'Bullet structure',
 };
-const metric = /\d/;
+const metric = /\b[1-9][\d,.]*\+?\s*(?:scripts?|accounts?|tests?|transactions?|clients?|records?|requests?|users?|teams?|calls?|projects?|applications?|servers?|customers?)\b/i;
 const outcome =
   /(?:\d+(?:\.\d+)?\s*(?:%|×|x\b)|(?:from\s+)?\d+[\w ]{0,18}\s+to\s+\d+|(?:saved|reduced by|increased by|cut by|generated)\s*[$£€₹]?\d|[$£€₹]\s*[\d,]+)/i;
 export function impactPrompt(line: string) {
@@ -441,7 +441,7 @@ export function finishReview(
 
 export function copyReview(report: AtsReport) {
   return [
-    'Hyred resume score ' + report.overallScore + '/100',
+    report.scoreWithheld || report.pageWords?.includes(0) ? 'Hyred could not score this document' : 'Hyred resume score ' + report.overallScore + '/100',
     report.issueCount + (report.issueCount === 1 ? ' check to review' : ' checks to review'),
     ...report.categories
       .filter((c) => !c.locked)

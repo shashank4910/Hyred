@@ -582,7 +582,7 @@ export default function AtsCheckerPage() {
         score: data.overallScore,
         label: displayFilenameRef.current || 'Pasted text',
       };
-      saveHistory(item);
+      if (data.parseQuality !== 'unreadable') saveHistory(item);
       setHistory(loadHistory());
 
       setTimeout(() => {

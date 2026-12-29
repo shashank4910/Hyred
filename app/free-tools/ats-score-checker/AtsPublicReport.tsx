@@ -8,22 +8,12 @@ import { ResumeSource, type SourceFile } from '@/app/_components/ats-report/Resu
 import { AtsScoreRing } from '@/app/_components/ats-report/AtsScoreRing';
 import { continueMatch } from '@/app/_components/MatchLink';
 import { copyReview, needsReview } from '@/lib/ats-review';
-import { points } from '@/lib/ats-priorities';
+import { points, scoreGroups } from '@/lib/ats-priorities';
 import { dateFocus, type Passage } from '@/lib/resume-locations';
 import { trackReport } from '@/lib/report-events';
 import type { ScanDraft } from '@/lib/ats-signin';
 import s from './guest.module.css';
 
-const names = {
-  sectionStructure: 'Sections',
-  contactInfo: 'Contact details',
-  bulletQuality: 'Bullet structure',
-  quantifiableAchievements: 'Measurable results',
-  skillsOptimization: 'Skills in context',
-  lengthReadability: 'Length',
-  formatCleanliness: 'Text readability',
-  dateConsistency: 'Date format',
-};
 const format = (value: number) => Number(value.toFixed(2));
 
 export function AtsPublicReport({
@@ -125,12 +115,12 @@ export function AtsPublicReport({
     );
   const canRewrite = preview && !rewrite && !incomplete && !error.startsWith('This preview');
   const title = incomplete
-    ? 'Check the missing text before you edit'
+    ? 'Check your document before you edit'
     : first?.id === 'proof-impact'
       ? 'Show what changed because of your work'
       : first
         ? first.label
-        : 'Your resume passed the structure checks';
+        : 'No issues found in the checks we ran';
   const primary = (
     <button className={s.primary} form="ats-sign-in" type="submit">
       Continue with this resume <ArrowRight size={17} />
@@ -151,10 +141,9 @@ export function AtsPublicReport({
             <h1>{title}</h1>
           </div>
           <p className={s.explanation}>
-            {first?.id === 'proof-impact' && preview
+            {incomplete ? 'We’ve paused scoring so missing text won’t count against you.' : first?.id === 'proof-impact' && preview
               ? 'Before you apply, add a verified result to your strongest example. Select a finding to see it on the original page.'
-              : (first?.detail ??
-                'Compare your resume with a job description to see which requirements you cover.')}
+              : (first ? (first.quotes?.length ? 'Select an example below to find it in the original document.' : 'Start with the first finding below.') : 'Compare your resume with a job description to see which requirements you cover.')}
           </p>
         </div>
         <div className={s.actions}>
@@ -174,7 +163,7 @@ export function AtsPublicReport({
             {incomplete
               ? 'A partial scan can miss important details.'
               : canRewrite
-                ? 'Free preview. Only the first example goes to the AI provider.'
+                ? 'Free preview. Only the example for this rewrite goes to the AI provider.'
                 : 'Sign in or create an account to keep working on this resume.'}
           </small>
           {canRewrite && (
@@ -185,6 +174,7 @@ export function AtsPublicReport({
           {error && <p role="alert">{error}</p>}
         </div>
       </section>
+      {!incomplete && <p className={s.explanation}>{result.stats.wordCount} words · {result.stats.bulletCount} list items · {passed.length} checks passed{info.length ? ' · ' + info.length + ' not assessed' : ''}</p>}
       {rewrite && preview && (
         <section className={s.compare} aria-live="polite">
           <div>
@@ -203,14 +193,14 @@ export function AtsPublicReport({
           <details>
             <summary>How your score is calculated</summary>
             <p>
-              Hyred weights each check and rounds the total once. Writing suggestions carry no extra penalty.
+              Hyred adds the points below and rounds once. Checks we can’t assess are excluded. We split their points proportionally across the other checks.
               This score does not predict an employer’s decision.
             </p>
-            {rows.map((r) => (
-              <div key={r.key} className={s.row}>
-                <strong>{names[r.key]}</strong>
+            {scoreGroups(result).map((r) => (
+              <div key={r.name} className={s.row}>
+                <strong>{r.name}</strong>
                 <span>
-                  {format(r.earned)} / {format(r.available)}
+                  {r.available ? format(r.earned) + ' / ' + format(r.available) : 'Not assessed'}
                 </span>
                 <p>{r.feedback}</p>
               </div>
@@ -218,7 +208,7 @@ export function AtsPublicReport({
           </details>
         )}
         <div className={s.links}>
-          {match}
+          {!incomplete && match}
           <button
             onClick={async () => {
               try {
@@ -238,7 +228,7 @@ export function AtsPublicReport({
       <div className={s.grid} data-wide={wide}>
         <section className={s.list}>
           <h2>
-            What to improve <span>{issues.length}</span>
+            {incomplete ? 'Reading check' : issues.length ? 'What to improve' : 'Checks complete'} {issues.length > 0 && <span>{issues.length}</span>}
           </h2>
           {issues.map((c) => {
             const isOpen = open === c.id;
@@ -264,7 +254,7 @@ export function AtsPublicReport({
                 </button>
                 {isOpen && (
                   <div className={s.evidence}>
-                    {(c !== first || (c.id === 'proof-impact' && preview)) && <p>{c.detail}</p>}
+                    <p>{c.detail}</p>
                     {quotes.map(({ text, tip }, index) => (
                       <div key={index}>
                         <button

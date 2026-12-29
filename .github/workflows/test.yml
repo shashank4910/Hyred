@@ -19,7 +19,8 @@ jobs:
       - run: npm ci
       - run: node scripts/generate-pr-test-matrix.mjs
       - run: npm run typecheck
-      - run: node --import tsx --test tests/unit/application.test.ts tests/unit/job-comparison.test.ts tests/unit/ats-signin.test.ts tests/unit/ats-review.test.ts tests/unit/ats-date-sections.test.ts tests/unit/resume-locations.test.ts tests/unit/google-oauth.test.ts
+      - run: node --import tsx --test tests/unit/application.test.ts tests/unit/job-comparison.test.ts tests/unit/ats-signin.test.ts tests/unit/ats-review.test.ts tests/unit/ats-reliability.test.ts tests/unit/ats-date-sections.test.ts tests/unit/resume-locations.test.ts tests/unit/google-oauth.test.ts
+      - run: node --conditions=react-server --import tsx --test tests/unit/ats-structure.test.ts tests/unit/ats-semantic.test.ts tests/unit/resume-pdf-layout.test.ts
       - run: node --import tsx --test tests/unit/llm-pool-sql.test.ts
       - run: node --import tsx --test tests/unit/llm-master-import.test.ts
       - run: node tests/cloudflare/d1-resumes.mjs

@@ -42,7 +42,7 @@ export interface AppliedFix {
 export const ATS_CRITERION_LABELS: Record<AtsCriterionKey, string> = {
   sectionStructure: 'Section Structure',
   contactInfo: 'Contact Info',
-  bulletQuality: 'Bullet Points',
+  bulletQuality: 'Writing clarity',
   quantifiableAchievements: 'Quantified Impact',
   skillsOptimization: 'Skills Optimization',
   lengthReadability: 'Length & Density',
@@ -64,7 +64,8 @@ export function listAtsWeaknesses(result: AtsCheckResult): AtsFixWeakness[] {
 
   for (const key of Object.keys(ATS_CRITERION_LABELS) as AtsCriterionKey[]) {
     const cr = result.breakdown[key];
-    const needsWork = cr.score < NEEDS_WORK_BELOW;
+    if (!cr.weight || result.parseQuality === 'unreadable') continue;
+    const needsWork = cr.score < (result.breakdown.quantifiableAchievements.weight === 25 ? 100 : NEEDS_WORK_BELOW);
     items.push({
       id: key,
       criterionKey: key,

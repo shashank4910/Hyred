@@ -1,5 +1,6 @@
 import mammoth from 'mammoth';
 import pdfParse from 'pdf-parse-fork';
+import { isBlankPdfPage, readResumePage, type ResumePdfPage } from './resume-pdf';
 import WordExtractor from 'word-extractor';
 
 const wordExtractor = new WordExtractor();
@@ -62,26 +63,32 @@ function isPdfBuffer(buffer: Buffer): boolean {
  */
 async function parsePdfBuffer(buffer: Buffer, pageWords?: number[]): Promise<string> {
   try {
-    // Collect counts during the same extraction used for scoring. Missing pages
-    // stay at zero even when the PDF library skips a failed render.
     const counts: number[] = [];
-    const result = await pdfParse(buffer, pageWords ? {
-      async pagerender(page: {pageNumber: number; getTextContent(): Promise<{items: Array<{str:string;transform:number[]}>}>}) {
-        let lastY: number | undefined;
-        let content = '';
-        for (const item of (await page.getTextContent()).items) {
-          if (lastY !== undefined && item.transform[5] !== lastY) content += '\n';
-          content += item.str.replace(/\uf0b7/g,'•');
-          lastY = item.transform[5];
-        }
-        content=content.replace(/^[ \t]*[•●][ \t]*$/gm,'');
-        counts[page.pageNumber - 1] = content.match(/\S+/g)?.length ?? 0;
-        return content;
+    const blank = new Set<number>();
+    // This fork passes its first argument straight through to getDocument.
+    // Disable browser Image decoding before requesting any drawing operators.
+    const parse = pdfParse as unknown as (
+      source: { data: Uint8Array; nativeImageDecoderSupport: 'none' },
+      options: { pagerender(page: ResumePdfPage): Promise<string> },
+    ) => ReturnType<typeof pdfParse>;
+    const inspect = canInspectPdf(buffer);
+    // The legacy reader can read beyond a pooled Buffer's byte range.
+    const data = new Uint8Array(buffer);
+    const result = await parse({ data, nativeImageDecoderSupport: 'none' }, {
+      async pagerender(page) {
+        const index = page.pageNumber - 1;
+        const content = await readResumePage(page, inspect && index < 8);
+        counts[index] = content.text.match(/\S+/g)?.length ?? 0;
+        if (content.blank) blank.add(index);
+        return content.text;
       },
-    } : undefined);
+    });
     const text = cleanWhitespace(result.text ?? '');
     if (text.length >= 50) {
-      if (pageWords) for (let i=0; i<result.numpages; i++) pageWords.push(counts[i] ?? 0);
+      // The fork silently skips failed pages. Trim only a proven-blank suffix.
+      let end = result.numpages;
+      while (blank.has(end - 1)) end--;
+      if (pageWords) for (let i = 0; i < end; i++) pageWords.push(counts[i] ?? 0);
       return text;
     }
   } catch (e) {
@@ -100,16 +107,42 @@ async function parsePdfBuffer(buffer: Buffer, pageWords?: number[]): Promise<str
   return text;
 }
 
-async function extractPdfTextWithUnpdf(buffer: Buffer, pageWords?: number[]): Promise<string> {
-  const { extractText } = await import('unpdf');
-  const result = await extractText(new Uint8Array(buffer));
-  if (pageWords && Array.isArray(result.text)) {
-    for (const page of result.text) pageWords.push(page.match(/\S+/g)?.length ?? 0);
+// Operator lists can decode large embedded images even on a text-only request.
+// Keep the regular text path for large files, scans and image-heavy exports.
+function canInspectPdf(buffer: Buffer): boolean {
+  if (buffer.length > 1024 * 1024) return false;
+  let dimensions = 0;
+  for (const match of buffer.toString('latin1').matchAll(/\/(?:Width|Height)\s*(\d+)/g)) {
+    dimensions += Number(match[1]) ** 2;
+    if (dimensions > 8_000_000) return false;
   }
-  const raw = Array.isArray(result.text)
-    ? result.text.join('\n')
-    : (result.text ?? '');
-  return cleanWhitespace(raw);
+  return true;
+}
+
+async function extractPdfTextWithUnpdf(buffer: Buffer, pageWords?: number[]): Promise<string> {
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const doc = await getDocumentProxy(new Uint8Array(buffer));
+  try {
+    const { text } = await extractText(doc);
+    if (pageWords) {
+      let end = text.length;
+      if (end <= 8 && !text[end - 1]?.trim() && canInspectPdf(buffer)) {
+        try {
+          while (end && !text[end - 1].trim()) {
+            const page = await doc.getPage(end);
+            if (!isBlankPdfPage(await page.getOperatorList())) break;
+            end--;
+          }
+        } catch {
+          // Keep the unreadable page at its original index.
+        }
+      }
+      for (let i = 0; i < end; i++) pageWords.push(text[i].match(/\S+/g)?.length ?? 0);
+    }
+    return cleanWhitespace(text.join('\n'));
+  } finally {
+    await doc.loadingTask.destroy();
+  }
 }
 
 /** ZIP / OOXML (modern Word .docx). */
