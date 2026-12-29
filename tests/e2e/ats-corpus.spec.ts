@@ -55,7 +55,7 @@ rows.forEach((entry, index) => {
     ).toBeVisible();
     if (score === null) {
       await expect(page.getByRole('img', { name: /ATS score/ })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Upload a searchable file' })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Upload (a searchable file|your completed resume)/ })).toBeVisible();
       expect(data.preview).toBeFalsy();
     } else {
       await expect(page.getByRole('img', { name: 'ATS score ' + score + ' out of 100' })).toBeVisible();
@@ -86,6 +86,8 @@ rows.forEach((entry, index) => {
       await page.getByText('How your score is calculated').click();
       await page.setViewportSize({ width: 375, height: 812 });
       await page.getByText('Your resume report', { exact: true }).scrollIntoViewIfNeeded();
+      const counts = await page.getByText(/words · .*list items/).boundingBox();
+      expect(counts?.x).toBeGreaterThanOrEqual(0);
       await page.screenshot({ path: evidence('-mobile.png') });
       expect(await page.locator('body').evaluate((el) => el.scrollWidth <= window.innerWidth + 1)).toBe(
         true,

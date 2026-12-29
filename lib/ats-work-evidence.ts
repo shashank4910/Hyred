@@ -222,8 +222,12 @@ export function workEvidence(text: string) {
   const unique = [...new Set(lines)];
   const measured = unique.filter(isOutcome);
   const scope = unique.filter((l) => !isOutcome(l) && volume.test(l) && !forbidden.test(l));
+  // A measured level or qualitative outcome may not prove a numerical change.
+  // Don't ask the writer to add a result to an example that already gives one.
+  const alreadyExplained = /(?:[1-9]\d*(?:\.\d+)?\s*%\s*(?:accuracy|uptime|availability|coverage|reliability|satisfaction|precision|recall)|\bfrom\s+(?:days|weeks|hours|minutes)\s+to\s+(?:days|hours|minutes|seconds)\b|\beliminated\b.*\b(?:effort|work|errors?|steps?)\b)/i;
   const needsOutcome = unique.filter(
-    (l) => !isOutcome(l) && !forbidden.test(l) && l.length >= 22 && !/\b\d+\s*years?\b/i.test(l),
+    (l) => !isOutcome(l) && !forbidden.test(l) && !alreadyExplained.test(l) &&
+      !/[-,:;]$/.test(l) && l.length >= 22 && !/\b\d+\s*years?\b/i.test(l),
   );
   const terms = termsFromList(skills);
   const normalized = unique.map((l) => ' ' + fold(l) + ' ');

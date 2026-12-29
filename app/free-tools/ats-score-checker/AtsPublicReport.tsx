@@ -48,6 +48,7 @@ export function AtsPublicReport({
   const info = checks.filter((c) => c.status === 'info');
   const first = issues[0];
   const incomplete = result.parseQuality === 'unreadable' || report?.pageWords?.includes(0);
+  const template = incomplete && result.parseWarning?.includes('template prompts');
   const [open, setOpen] = useState<string | undefined>(first?.id);
   const [selection, setSelection] = useState<Passage | null>(null);
   const [wide, setWide] = useState(false);
@@ -115,7 +116,7 @@ export function AtsPublicReport({
     );
   const canRewrite = preview && !rewrite && !incomplete && !error.startsWith('This preview');
   const title = incomplete
-    ? 'Check your document before you edit'
+    ? template ? 'Finish filling in your template' : 'Check your document before you edit'
     : first?.id === 'proof-impact'
       ? 'Show what changed because of your work'
       : first
@@ -141,7 +142,7 @@ export function AtsPublicReport({
             <h1>{title}</h1>
           </div>
           <p className={s.explanation}>
-            {incomplete ? 'We’ve paused scoring so missing text won’t count against you.' : first?.id === 'proof-impact' && preview
+            {template ? 'Replace the sample entries with your own work before scanning again.' : incomplete ? 'We’ve paused scoring so missing text won’t count against you.' : first?.id === 'proof-impact' && preview
               ? 'Before you apply, add a verified result to your strongest example. Select a finding to see it on the original page.'
               : (first ? (first.quotes?.length ? 'Select an example below to find it in the original document.' : 'Start with the first finding below.') : 'Compare your resume with a job description to see which requirements you cover.')}
           </p>
@@ -149,7 +150,7 @@ export function AtsPublicReport({
         <div className={s.actions}>
           {incomplete ? (
             <button className={s.primary} onClick={onReset}>
-              Upload a searchable file
+              {template ? 'Upload your completed resume' : 'Upload a searchable file'}
             </button>
           ) : canRewrite ? (
             <button className={s.primary} type="button" disabled={busy} onClick={improve}>
@@ -161,7 +162,7 @@ export function AtsPublicReport({
           )}
           <small>
             {incomplete
-              ? 'A partial scan can miss important details.'
+              ? template ? 'No score until the sample text is replaced.' : 'A partial scan can miss important details.'
               : canRewrite
                 ? 'Free preview. Only the example for this rewrite goes to the AI provider.'
                 : 'Sign in or create an account to keep working on this resume.'}
